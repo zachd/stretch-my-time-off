@@ -1,0 +1,81 @@
+@import '@fontsource-variable/anybody/standard.css';
+@import '@fontsource-variable/figtree';
+
+:root {
+	color-scheme: light dark;
+
+	--ink: light-dark(#06303b, #e6f6f6);
+	--ink-soft: light-dark(#3c5f68, #a3c3ca);
+
+	/* Scene */
+	--sky-top: light-dark(#4fcbe0, #0a2540);
+	--sky-low: light-dark(#b5edea, #17566e);
+	--disc: light-dark(#fff2a8, #f4edcf);
+	--sea-far: light-dark(#119bb0, #0c4b60);
+	--sea-near: light-dark(#2cb9c4, #11607380);
+	--island: light-dark(#4aa9ae, #0b3d50);
+	--sand: light-dark(#ffe09a, #10303d);
+	--sand-shade: light-dark(#eec473, #0a2530);
+	--trunk: light-dark(#9a5b34, #6b4430);
+	--trunk-shade: light-dark(#7a4326, #4d2f22);
+	--frond: light-dark(#0e7a55, #0c5c47);
+	--frond-light: light-dark(#23a06c, #14795a);
+	--rope: light-dark(#fffaf0, #d8e6e0);
+
+	/* The three kinds of day */
+	--off: #ffab1a;
+	--holiday: #d6205a;
+	--weekend: light-dark(#36bfcc, #2fa9b8);
+	--on-off: #06303b;
+	--on-holiday: #ffffff;
+	--on-weekend: #06303b;
+
+	/* Surfaces */
+	--panel: light-dark(#ffffff, #183f4e);
+	--quiet: light-dark(#e6f3f4, #22505f);
+	--deep: light-dark(#075566, #071c28);
+	--on-deep: #e9fbfa;
+	--line: light-dark(#06303b2e, #e6f6f633);
+
+	--display: 'Anybody Variable', 'Arial Black', sans-serif;
+	--gutter: max(16px, 4vw);
+}
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	background: var(--sand);
+	color: var(--ink);
+	font: 16px/1.55 'Figtree Variable', system-ui, sans-serif;
+	overflow-x: clip;
+}
+
+button,
+input,
+select {
+	font: inherit;
+	color: inherit;
+}
+
+button,
+select,
+input[type='checkbox'] {
+	cursor: pointer;
+}
+
+:focus-visible {
+	outline: 3px solid var(--ink);
+	outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation: none !important;
+		transition: none !important;
+	}
+}

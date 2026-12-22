@@ -13,6 +13,8 @@
 		"test:ui": "vitest --ui"
 	},
 	"devDependencies": {
+		"@fontsource-variable/anybody": "^5.3.1",
+		"@fontsource-variable/figtree": "^5.3.1",
 		"@sveltejs/adapter-auto": "^3.0.0",
 		"@sveltejs/kit": "^2.0.0",
 		"@sveltejs/vite-plugin-svelte": "^4.0.0",

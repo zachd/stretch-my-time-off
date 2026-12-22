@@ -1,40 +1,31 @@
-<script>
+<script lang="ts">
     export let text = '';
+    // Which edge of the day the tooltip lines up with, so it stays on screen
+    export let align: 'left' | 'center' | 'right' = 'center';
 </script>
+
+<span class="tooltip {align}" aria-hidden="true">{text}</span>
 
 <style>
     .tooltip {
+        display: none;
         position: absolute;
-        background-color: #333;
+        bottom: calc(100% + 6px);
+        width: max-content;
+        max-width: 170px;
+        padding: 5px 10px;
+        border-radius: 8px;
+        background: #06303b;
         color: #fff;
-        padding: 5px;
-        border-radius: 3px;
-        font-size: 1.2em;
-        white-space: nowrap;
-        z-index: 1000;
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 1.35;
+        text-align: center;
+        z-index: 10;
         pointer-events: none;
-        opacity: 0;
-        transition: opacity 0.2s;
     }
 
-    .tooltip::after {
-        content: '';
-        position: absolute;
-        top: 100%; /* Position the tail at the bottom of the tooltip */
-        left: 50%;
-        transform: translateX(-50%);
-        border-width: 5px;
-        border-style: solid;
-        border-color: #333 transparent transparent transparent;
-    }
-
-    .tooltip {
-        bottom: 100%;
-        left: 50%;
-        transform: translateX(-50%);
-    }
+    .left { left: 0; }
+    .right { right: 0; }
+    .center { left: 50%; transform: translateX(-50%); }
 </style>
-
-<div class="tooltip">
-    {text}
-</div> 

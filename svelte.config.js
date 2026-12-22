@@ -8,7 +8,9 @@ const config = {
 	kit: {
 		adapter: adapter(),
 		paths: {
-			assets: 'https://stretchmytimeoff.com', // Set your fully qualified domain here
+			// Set your fully qualified domain here. Vercel previews serve their own files,
+			// because the live site doesn't have the files of a build that isn't released yet.
+			assets: process.env.VERCEL_ENV === 'preview' ? '' : 'https://stretchmytimeoff.com',
 		}
 	}
 };
