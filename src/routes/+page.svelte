@@ -567,7 +567,7 @@
     }
 
     // Check if today is in the current year
-    function isTodayInYear(): boolean {
+    function isTodayInYear(year: number): boolean {
         const today = new Date();
         return today.getFullYear() === year;
     }
@@ -590,9 +590,8 @@
     }
 
     // Check if start date is Jan 1st
-    function isStartDateJan1st(): boolean {
-        const startDateInYear = getStartDateInYear();
-        return startDateInYear.getTime() === new Date(year, 0, 1).getTime();
+    function isStartDateJan1st(startDate: Date): boolean {
+        return startDate.getMonth() === 0 && startDate.getDate() === 1;
     }
 
     // Check if there are any excluded months (months entirely before the start date)
@@ -600,14 +599,10 @@
         return months.some(month => !isMonthActive(month));
     }
 
-    // Filter months based on showExcludedMonths setting
-    // Explicitly depend on startDate, year, and showExcludedMonths to ensure proper reactivity
-    // Use a computed value that depends on all relevant variables
-    $: visibleMonths = (startDate && year !== undefined && year) 
-        ? (showExcludedMonths 
-            ? months 
-            : months.filter(month => isMonthActive(month)))
-        : [];
+    // Svelte only tracks variables named in the statement itself, not ones read inside a function,
+    // so startDate and year are named here
+    $: activeMonths = (startDate && year) ? months.filter(month => isMonthActive(month)) : months;
+    $: visibleMonths = (startDate && year) ? (showExcludedMonths ? months : activeMonths) : [];
 
     function toggleWeekendDay(dayNumber: number) {
         if (weekendDays.includes(dayNumber)) {
@@ -634,7 +629,7 @@
         return normalizedLocale === 'en-US' ? 0 : 1;
     }
 
-    function getOrderedDays() {
+    function getOrderedDays(countryCode: string) {
         const days = [
             { name: 'Sunday', index: 0 },
             { name: 'Monday', index: 1 },
@@ -645,7 +640,7 @@
             { name: 'Saturday', index: 6 }
         ];
         
-        const firstDay = getFirstDayOfWeek(selectedCountryCode || 'US');
+        const firstDay = getFirstDayOfWeek(countryCode || 'US');
         return [...days.slice(firstDay), ...days.slice(0, firstDay)];
     }
 </script>
@@ -782,7 +777,7 @@
                 <h2>Weekend days</h2>
                 <p>Choose the days you never work.</p>
                 <div class="pills">
-                    {#each getOrderedDays() as { name, index }}
+                    {#each getOrderedDays(selectedCountryCode) as { name, index }}
                         <button type="button" class="pill" aria-pressed={weekendDays.includes(index)} on:click={() => toggleWeekendDay(index)}>{name}</button>
                     {/each}
                 </div>
@@ -800,7 +795,7 @@
                     {month}
                     {holidays}
                     {startDate}
-                    isActive={isMonthActive(month)}
+                    isActive={activeMonths.includes(month)}
                     {optimizedDaysOff}
                     {consecutiveDaysOff}
                     {selectedCountryCode}
@@ -811,7 +806,7 @@
             {/each}
         </div>
 
-        {#if year && hasExcludedMonths()}
+        {#if year && activeMonths.length < months.length}
             <button type="button" class="pill" on:click={() => showExcludedMonths = !showExcludedMonths}>
                 {showExcludedMonths ? 'Hide' : 'Show'} months before your start date
             </button>
@@ -841,10 +836,10 @@
             max="{year}-12-31"
         />
         <div class="pills">
-            {#if isTodayInYear()}
+            {#if isTodayInYear(year)}
                 <button type="button" class="pill" on:click={setStartDateToToday}>Set to today</button>
             {/if}
-            {#if year && !isStartDateJan1st()}
+            {#if year && !isStartDateJan1st(startDate)}
                 <button type="button" class="pill" on:click={resetStartDateToJan1}>Reset to Jan 1st</button>
             {/if}
         </div>
