@@ -3,7 +3,9 @@
 declare global {
 	namespace App {
 		// interface Error {}
-		// interface Locals {}
+		interface Locals {
+			language: import('$lib/i18n').Language;
+		}
 		// interface PageData {}
 		// interface PageState {}
 		// interface Platform {}

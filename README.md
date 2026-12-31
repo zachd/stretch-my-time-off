@@ -29,6 +29,7 @@ This project was created to efficiently manage vacation days by aligning them wi
 - **Kind of Breaks**: Plans around public holidays, saves days for one long summer trip, spreads breaks through the year, or makes long weekends.
 - **Interactive Calendar**: Visualizes holidays and optimized days off. Tap a day to fix it as a day off.
 - **Copy Dates**: Copies the exact days to book, ready for a leave request.
+- **Languages**: Opens in the visitor's browser language, with a menu in the footer to change it. Translations are in `src/lib/locales`.
 - **Responsive Design**: Compatible with desktop and mobile devices.
 
 ## Tech Stack
