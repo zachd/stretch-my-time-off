@@ -680,7 +680,7 @@
             <span class="value">
                 {#if selectedCountryCode}<span aria-hidden="true">{getFlagEmoji(selectedCountryCode)}</span>{/if}
                 <span class="text">{stateName || countryName || t.chooseCountry}</span>
-                <span>· {t.days(daysOff)} · {year ?? defaultYear}</span>
+                <span>· {t.days(daysOff)}</span>
             </span>
         </button>
         <div id="plan" class="plan" class:open={showPlan} class:loading={!year}>
@@ -723,12 +723,6 @@
                         <option value={style}>{t.breakStyles[style]}</option>
                     {/each}
                 </select>
-            </div>
-            <div class="field stepper">
-                <span class="name">{t.year}</span>
-                <button type="button" on:click={() => changeYear(-1)} aria-label={t.previousYear}>‹</button>
-                <output aria-label={t.year}>{year ?? defaultYear}</output>
-                <button type="button" on:click={() => changeYear(1)} aria-label={t.nextYear}>›</button>
             </div>
             <button type="button" class="field pick" on:click={openDatePicker} aria-label="{t.startDate}: {formatStartDate(startDate, language)}">
                 <span class="name">{t.starting}</span>
@@ -806,6 +800,12 @@
         {/if}
 
         <p class="hint">{t.hint}</p>
+
+        <div class="year" role="group" aria-label={t.year}>
+            <button type="button" on:click={() => changeYear(-1)} aria-label={t.previousYear}>‹</button>
+            <h2 aria-live="polite">{year ?? defaultYear}</h2>
+            <button type="button" on:click={() => changeYear(1)} aria-label={t.nextYear}>›</button>
+        </div>
 
         <div class="months">
             {#each visibleMonths as month}
@@ -893,7 +893,7 @@
         display: grid;
         justify-items: center;
         gap: 12px;
-        padding-block: 20px 40px;
+        padding-block: 32px 40px;
     }
 
     main > * {
@@ -944,7 +944,7 @@
         display: flex;
         width: fit-content;
         max-width: 100%;
-        margin: 20px auto 0;
+        margin: 28px auto 0;
         border-radius: 18px;
         background: var(--panel);
         text-align: left;
@@ -1236,6 +1236,40 @@
         color: var(--soft);
     }
 
+    .year {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-top: 20px;
+    }
+
+    .year h2 {
+        font-size: 28px;
+        font-weight: 650;
+        line-height: 1;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .year button {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: none;
+        color: var(--soft);
+        font-size: 28px;
+        line-height: 1;
+    }
+
+    .year button:hover {
+        background: var(--raised);
+        color: var(--text);
+    }
+
     .months {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -1366,7 +1400,7 @@
             display: inline-flex;
             max-width: 100%;
             min-height: 48px;
-            margin-top: 16px;
+            margin-top: 24px;
             padding: 0 18px;
             align-items: center;
             border: 0;
@@ -1391,18 +1425,18 @@
         h1 { font-size: clamp(42px, 5.6vh, 60px); }
         .result { margin-top: 8px; font-size: clamp(21px, 2.7vh, 28px); }
         .link { position: absolute; top: 12px; right: var(--gutter); margin: 0; }
-        main { position: relative; padding-block: 12px 0; }
+        main { position: relative; padding-block: 28px 0; }
         .field { padding-inline: clamp(14px, 1.7vw, 24px); }
         .months {
             --day-height: clamp(25px, 3vh, 36px);
             gap: 24px clamp(36px, 4vw, 60px);
             margin-top: 8px;
         }
-        footer { margin-top: 12px; padding-bottom: 20px; }
+        footer { margin-top: 28px; padding-bottom: 20px; }
         .settings {
             position: absolute;
             z-index: 20;
-            top: 64px;
+            top: 80px;
             width: min(640px, 100%);
             max-height: 60vh;
             overflow-y: auto;

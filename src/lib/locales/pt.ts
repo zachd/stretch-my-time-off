@@ -21,7 +21,7 @@ const messages: Messages = {
     moreDays: 'Um dia de folga a mais',
     breaks: 'Pausas',
     kindOfBreaks: 'Tipo de pausas',
-    breakStyles: { holidays: 'Perto dos feriados', long: 'Uma viagem longa', spread: 'Distribuídas', weekends: 'Fins de semana prolongados' },
+    breakStyles: { holidays: 'Perto dos feriados', long: 'Uma viagem longa', spread: 'Distribuídas', weekends: 'Fins de semana longos' },
     year: 'Ano',
     previousYear: 'Ano anterior',
     nextYear: 'Próximo ano',
