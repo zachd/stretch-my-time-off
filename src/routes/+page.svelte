@@ -185,7 +185,7 @@
 
     async function fetchCountryCode() {
         try {
-            const response = await fetch('https://stretchmytimeoff.com/cdn-cgi/trace');
+            const response = await fetch('https://stretchmytimeoff.com/cdn-cgi/trace', { signal: AbortSignal.timeout(2000) });
             const text = await response.text();
             const countryCodeMatch = text.match(/loc=(\w+)/);
             const countryCode = countryCodeMatch ? countryCodeMatch[1] : '';
@@ -372,7 +372,6 @@
     $: sortedStates = Object.entries(statesList).sort((a, b) => a[1].localeCompare(b[1]));
     $: sortedFixedDaysOff = [...fixedDaysOff].sort((a, b) => a.getTime() - b.getTime());
 
-    $: visibleHolidaysCount = holidays.filter(h => !h.hidden).length;
 
     // Get start date for a given year from localStorage
     function getStartDate(year: number): Date {
@@ -519,7 +518,7 @@
         return `Days off to book in ${year}\n\n${lines.join('\n')}`;
     }
 
-    let copyLabel = 'Copy dates to book';
+    let copyLabel = 'Copy dates';
     async function copyDates() {
         try {
             await navigator.clipboard.writeText(getBookingText());
@@ -527,7 +526,7 @@
         } catch {
             copyLabel = "Couldn't copy";
         }
-        setTimeout(() => copyLabel = 'Copy dates to book', 2000);
+        setTimeout(() => copyLabel = 'Copy dates', 2000);
     }
 
     function formatShort(date: Date): string {
@@ -655,9 +654,9 @@
             {#if breakDays.length > 0}
                 Let's stretch your time off from {daysOff} days to <strong>{breakDays.length} days</strong>
             {:else if year && !selectedCountry}
-                Choose your country to start stretching
+                Choose your country to see your plan
             {:else if year}
-                Add some days off to start stretching
+                Add some days off to see your plan
             {:else}
                 &nbsp;
             {/if}
@@ -734,7 +733,7 @@
         {/if}
     </header>
 
-    <main id="calendar">
+    <main id="calendar" class:loading={!year}>
         <div class="key">
             <span><i class="off"></i>Day off</span>
             <span><i class="holiday"></i>Public holiday</span>
@@ -747,9 +746,9 @@
 
         {#if showSettings}
             <section class="settings" aria-label="Adjust your plan">
-                <h2>Days you've locked in</h2>
+                <h2>Days you've picked</h2>
                 {#if sortedFixedDaysOff.length > 0}
-                    <p>These stay put, and the rest of your days off are planned around them.</p>
+                    <p>Your other days off are planned around these.</p>
                     <div class="pills">
                         {#each sortedFixedDaysOff as fixedDay}
                             <button type="button" class="pill" on:click={() => toggleFixedDayOff(fixedDay)} aria-label="Remove {formatDate(fixedDay)}">
@@ -758,13 +757,13 @@
                         {/each}
                     </div>
                 {:else}
-                    <p>None yet. Pick a working day in the calendar to lock it in as time off.</p>
+                    <p>None yet. Pick a working day in the calendar to add one.</p>
                 {/if}
 
                 <h2>Public holidays</h2>
                 {#if holidays.length > 0}
                     <p>
-                        {selectedState ? `${selectedState}, ` : ''}{selectedCountry} has {holidays.length} public holidays in {year}{visibleHolidaysCount < holidays.length ? `, and you're counting ${visibleHolidaysCount}` : ''}.
+                        {selectedState ? `${selectedState}, ` : ''}{selectedCountry} has {holidays.length} public holidays in {year}.
                         Untick any you don't get off.
                     </p>
                     <ul class="holidays">
@@ -783,7 +782,7 @@
                 {/if}
 
                 <h2>Weekend days</h2>
-                <p>Choose the days you never work.</p>
+                <p>Pick the days you don't work.</p>
                 <div class="pills">
                     {#each getOrderedDays(selectedCountryCode) as { name, index }}
                         <button type="button" class="pill" aria-pressed={weekendDays.includes(index)} on:click={() => toggleWeekendDay(index)}>{name}</button>
@@ -792,9 +791,7 @@
             </section>
         {/if}
 
-        {#if breakDayCounts.off > 0 && fixedDaysOff.length === 0}
-            <p class="hint">Need a certain day off? Pick it in the calendar to lock it in, and the rest is planned around it.</p>
-        {/if}
+        <p class="hint">Pick any working day to add it as a day off.</p>
 
         <div class="months">
             {#each visibleMonths as month}
@@ -834,7 +831,7 @@
 <dialog bind:this={datePicker} aria-labelledby="date-picker-title" on:click|self={() => datePicker.close()}>
     <div class="picker">
         <h2 id="date-picker-title">Set your start date</h2>
-        <p>Days before this in {year} are left out of the plan.</p>
+        <p>Days before this are left out.</p>
         <input
             type="date"
             aria-label="Start date"
