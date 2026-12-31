@@ -1,5 +1,6 @@
 <script lang="ts">
     import Tooltip from './Tooltip.svelte';
+    import { getFirstDayOfWeek } from './weekStart';
 
     // Runes keep the helper functions below up to date when a prop they read changes
     let {
@@ -28,28 +29,9 @@
         onDayClick?: (date: Date) => void;
     } = $props();
 
-    // Function to determine the first day of the week based on locale
-    function getFirstDayOfWeek(locale: string): number {
-        const normalizedLocale = locale.toLowerCase() === 'us' ? 'en-US' : `en-${locale.toUpperCase()}`;
-    
-        try {
-            // @ts-ignore .weekInfo exists on all browsers except Firefox
-            const weekFirstDay = new Intl.Locale(normalizedLocale)?.weekInfo?.firstDay;
-            if (weekFirstDay !== undefined) {
-                return weekFirstDay;
-            }
-        } catch (e) {
-            // Fallback if weekInfo is not supported
-        }
-
-        // Fallback: US starts on Sunday (0), most others on Monday (1)
-        return normalizedLocale === 'en-US' ? 0 : 1;
-    }
-
     // Reactive declarations
     const daysInMonth = $derived(getDaysInMonth(year, month));
-    const locale = $derived(selectedCountryCode ? new Intl.Locale(selectedCountryCode).toString() : 'us');
-    const firstDayOfWeek = $derived(getFirstDayOfWeek(locale));
+    const firstDayOfWeek = $derived(getFirstDayOfWeek(selectedCountryCode));
     const adjustedFirstDay = $derived((getFirstDayOfMonth(year, month) - firstDayOfWeek + 7) % 7);
 
     function getDaysInMonth(year: number, month: number): number {

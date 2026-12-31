@@ -7,6 +7,7 @@
     import { getBreakDays } from '../lib/breakDays';
     import { getHolidaysForYear, calculateConsecutiveDaysOff } from '../lib/holidayUtils';
     import { breakStyles, planDaysOff, type BreakStyle } from '../lib/breakStyles';
+    import { getFirstDayOfWeek } from '../lib/weekStart';
     import { ptoData } from '../lib/ptoData';
     import Holidays from 'date-holidays';
 
@@ -627,20 +628,6 @@
         updateHolidays();
     }
 
-    function getFirstDayOfWeek(locale: string): number {
-        const normalizedLocale = locale.toLowerCase() === 'us' ? 'en-US' : `en-${locale.toUpperCase()}`;
-        try {
-            // @ts-ignore
-            const weekFirstDay = new Intl.Locale(normalizedLocale)?.getWeekInfo()?.firstDay;
-            if (weekFirstDay !== undefined) {
-                return weekFirstDay;
-            }
-        } catch (e) {
-            // Fallback if weekInfo is not supported
-        }
-        return normalizedLocale === 'en-US' ? 0 : 1;
-    }
-
     function getOrderedDays(countryCode: string) {
         const days = [
             { name: 'Sunday', index: 0 },
@@ -652,7 +639,7 @@
             { name: 'Saturday', index: 6 }
         ];
         
-        const firstDay = getFirstDayOfWeek(countryCode || 'US');
+        const firstDay = getFirstDayOfWeek(countryCode);
         return [...days.slice(firstDay), ...days.slice(0, firstDay)];
     }
 </script>
