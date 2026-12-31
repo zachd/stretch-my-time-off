@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { invalidate } from '$app/navigation';
     import { assets } from '$app/paths';
     import { onMount } from 'svelte';
     import countries from 'i18n-iso-countries';
@@ -8,9 +9,17 @@
     import { getHolidaysForYear, calculateConsecutiveDaysOff } from '../lib/holidayUtils';
     import { breakStyles, planDaysOff, type BreakStyle } from '../lib/breakStyles';
     import { ptoData } from '../lib/ptoData';
+    import { capitalise, formatDate, getCountryName, languages, LANGUAGE_COOKIE, type Language } from '../lib/i18n';
     import Holidays from 'date-holidays';
+    import type { PageData } from './$types';
+
+    export let data: PageData;
+    let language: Language;
+    let t: PageData['t'];
+    $: ({ language, t } = data);
 
     countries.registerLocale(enLocale);
+    // Settings are saved under the English name, whatever language the page is in
     let countriesList: Record<string, string> = countries.getNames('en');
 
     let year: number;
@@ -61,7 +70,8 @@
         }
     }
 
-    $: if (selectedCountryCode && year !== undefined && year) {
+    // Named here so that holidays are renamed when the language changes
+    $: if (language && selectedCountryCode && year !== undefined && year) {
         updateHolidays();
     }
 
@@ -86,7 +96,7 @@
 
     function updateStatesList(countryCode: string) {
         const hd = new Holidays(countryCode);
-        statesList = hd.getStates(countryCode) || {};
+        statesList = hd.getStates(countryCode, language) || {};
     }
 
     function handleStateChange(event: Event) {
@@ -116,7 +126,7 @@
             const storedYear = localStorage.getItem('year');
             const storedCountry = localStorage.getItem('selectedCountry');
             const storedDaysOff = localStorage.getItem('daysOff');
-            breakStyle = breakStyles.find(({ value }) => value === localStorage.getItem('breakStyle'))?.value ?? 'holidays';
+            breakStyle = breakStyles.find(style => style === localStorage.getItem('breakStyle')) ?? 'holidays';
 
             // A year that's already over isn't worth reopening
             year = storedYear ? Math.max(parseInt(storedYear, 10), defaultYear) : defaultYear;
@@ -218,7 +228,7 @@
     function updateHolidays() {
         if (selectedCountryCode && year !== undefined && year) {
             updateStatesList(selectedCountryCode);
-            let allHolidays = getHolidaysForYear(selectedCountryCode, year, selectedStateCode);
+            let allHolidays = getHolidaysForYear(selectedCountryCode, year, selectedStateCode, language);
             holidays = allHolidays.map(holiday => ({
                 ...holiday,
                 date: new Date(holiday.date),
@@ -356,9 +366,14 @@
         return hiddenHolidays[holiday.date.toString()] || false;
     }
 
-    function formatDate(date: Date) {
-        const options: Intl.DateTimeFormatOptions = { day: '2-digit', month: 'short', year: 'numeric' };
-        return new Date(date).toLocaleDateString('en-GB', options);
+    function formatLong(date: Date, language: Language): string {
+        return formatDate(date, language, { day: '2-digit', month: 'short', year: 'numeric' });
+    }
+
+    async function handleLanguageChange(event: Event) {
+        const picked = (event.currentTarget as HTMLSelectElement).value;
+        document.cookie = `${LANGUAGE_COOKIE}=${picked}; path=/; max-age=31536000; samesite=lax`;
+        await invalidate('app:language');
     }
 
     $: breakDays = getBreakDays(consecutiveDaysOff, holidays, weekendDays);
@@ -367,8 +382,13 @@
         holiday: breakDays.filter(kind => kind === 'holiday').length,
         weekend: breakDays.filter(kind => kind === 'weekend').length
     };
-    $: sortedCountries = Object.values(countriesList).sort((a, b) => a.localeCompare(b));
-    $: sortedStates = Object.entries(statesList).sort((a, b) => a[1].localeCompare(b[1]));
+    $: sortedCountries = Object.entries(countriesList)
+        .map(([code, value]) => ({ value, name: getCountryName(code, value, language) }))
+        .sort((a, b) => a.name.localeCompare(b.name, language));
+    $: sortedStates = Object.entries(statesList).sort((a, b) => a[1].localeCompare(b[1], language));
+    $: countryName = selectedCountryCode ? getCountryName(selectedCountryCode, selectedCountry, language) : '';
+    $: stateName = statesList[selectedStateCode] || selectedState;
+    $: stretch = t.stretch(daysOff, breakDays.length);
     $: sortedFixedDaysOff = [...fixedDaysOff].sort((a, b) => a.getTime() - b.getTime());
 
 
@@ -466,15 +486,14 @@
     }
 
     // Format start date for display
-    function formatStartDate(date: Date): string {
+    function formatStartDate(date: Date, language: Language): string {
         const today = new Date();
         if (date.getTime() === new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime() && date.getFullYear() === year) {
-            return 'Today';
+            return t.today;
         }
-        const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
         const day = date.getDate();
-        const suffix = getDaySuffix(day);
-        return `${monthNames[date.getMonth()]} ${day}${suffix}`;
+        if (language === 'en') return `${formatDate(date, language, { month: 'short' })} ${day}${getDaySuffix(day)}`;
+        return formatDate(date, language, { day: 'numeric', month: 'short' });
     }
 
     // Get day suffix (st, nd, rd, th)
@@ -512,24 +531,23 @@
             else groups.push([day]);
             lastBreak = period;
         }
-        const name = (day: Date) => day.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-        const lines = groups.map(group => `${name(group[0])}${group.length > 1 ? ` to ${name(group[group.length - 1])}` : ''} (${group.length} ${group.length === 1 ? 'day' : 'days'})`);
-        return `Days off to book in ${year}\n\n${lines.join('\n')}`;
+        const name = (day: Date) => formatDate(day, language, { weekday: 'short', day: 'numeric', month: 'short' });
+        const lines = groups.map(group => {
+            const dates = group.length > 1 ? t.dateRange(name(group[0]), name(group[group.length - 1])) : name(group[0]);
+            return `${dates} (${t.days(group.length)})`;
+        });
+        return `${t.bookingTitle(year)}\n\n${lines.join('\n')}`;
     }
 
-    let copyLabel = 'Copy dates';
+    let copyLabel: 'copyDates' | 'copied' | 'copyFailed' = 'copyDates';
     async function copyDates() {
         try {
             await navigator.clipboard.writeText(getBookingText());
-            copyLabel = 'Copied';
+            copyLabel = 'copied';
         } catch {
-            copyLabel = "Couldn't copy";
+            copyLabel = 'copyFailed';
         }
-        setTimeout(() => copyLabel = 'Copy dates', 2000);
-    }
-
-    function formatShort(date: Date): string {
-        return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+        setTimeout(() => copyLabel = 'copyDates', 2000);
     }
 
     function handleBreakStyleChange(event: Event) {
@@ -640,17 +658,13 @@
         return normalizedLocale === 'en-US' ? 0 : 1;
     }
 
-    function getOrderedDays(countryCode: string) {
-        const days = [
-            { name: 'Sunday', index: 0 },
-            { name: 'Monday', index: 1 },
-            { name: 'Tuesday', index: 2 },
-            { name: 'Wednesday', index: 3 },
-            { name: 'Thursday', index: 4 },
-            { name: 'Friday', index: 5 },
-            { name: 'Saturday', index: 6 }
-        ];
-        
+    function getOrderedDays(countryCode: string, language: Language) {
+        // 1 January 2023 was a Sunday
+        const days = Array.from({ length: 7 }, (_, index) => ({
+            name: capitalise(formatDate(new Date(2023, 0, 1 + index), language, { weekday: 'long' }), language),
+            index
+        }));
+
         const firstDay = getFirstDayOfWeek(countryCode || 'US');
         return [...days.slice(firstDay), ...days.slice(0, firstDay)];
     }
@@ -665,11 +679,11 @@
 
         <p class="result" aria-live="polite">
             {#if breakDays.length > 0}
-                Let's stretch your time off from {daysOff} days to <strong>{breakDays.length} days</strong>
+                {stretch[0]}<strong>{stretch[1]}</strong>{stretch[2]}
             {:else if year && !selectedCountry}
-                Choose your country to see your plan
+                {t.chooseCountryToStart}
             {:else if year}
-                Add some days off to see your plan
+                {t.addDaysToStart}
             {:else}
                 &nbsp;
             {/if}
@@ -678,30 +692,30 @@
         <button type="button" class="summary" class:loading={!year} aria-expanded={showPlan} aria-controls="plan" on:click={() => showPlan = !showPlan}>
             <span class="value">
                 {#if selectedCountryCode}<span aria-hidden="true">{getFlagEmoji(selectedCountryCode)}</span>{/if}
-                <span class="text">{selectedState || selectedCountry || 'Choose a country'}</span>
-                <span>· {daysOff} {daysOff === 1 ? 'day' : 'days'} · {year ?? defaultYear}</span>
+                <span class="text">{stateName || countryName || t.chooseCountry}</span>
+                <span>· {t.days(daysOff)} · {year ?? defaultYear}</span>
             </span>
         </button>
         <div id="plan" class="plan" class:open={showPlan} class:loading={!year}>
             <div class="field pick">
-                <span class="name">Country</span>
+                <span class="name">{t.country}</span>
                 <span class="value">
                     {#if selectedCountryCode}<span aria-hidden="true">{getFlagEmoji(selectedCountryCode)}</span>{/if}
-                    <span class="text">{selectedCountry || 'Choose'}</span>
+                    <span class="text">{countryName || t.choose}</span>
                 </span>
-                <select value={selectedCountry} on:change={handleCountryChange} aria-label="Country">
-                    <option value="" disabled>Choose a country</option>
-                    {#each sortedCountries as name}
-                        <option value={name}>{name}</option>
+                <select value={selectedCountry} on:change={handleCountryChange} aria-label={t.country}>
+                    <option value="" disabled>{t.chooseCountry}</option>
+                    {#each sortedCountries as { value, name }}
+                        <option {value}>{name}</option>
                     {/each}
                 </select>
             </div>
             {#if sortedStates.length > 0}
                 <div class="field pick">
-                    <span class="name">Region</span>
-                    <span class="value"><span class="text">{selectedState || 'Any region'}</span></span>
-                    <select value={selectedStateCode} on:change={handleStateChange} aria-label="State or region">
-                        <option value="">Any region</option>
+                    <span class="name">{t.region}</span>
+                    <span class="value"><span class="text">{stateName || t.anyRegion}</span></span>
+                    <select value={selectedStateCode} on:change={handleStateChange} aria-label={t.region}>
+                        <option value="">{t.anyRegion}</option>
                         {#each sortedStates as [code, name]}
                             <option value={code}>{name}</option>
                         {/each}
@@ -709,106 +723,108 @@
                 </div>
             {/if}
             <div class="field stepper">
-                <span class="name">Days off</span>
-                <button type="button" on:click={() => changeDaysOff(-1)} disabled={daysOff <= fixedDaysOff.length} aria-label="One day off fewer">−</button>
-                <output aria-label="Days off">{daysOff}</output>
-                <button type="button" on:click={() => changeDaysOff(1)} aria-label="One more day off">+</button>
+                <span class="name">{t.daysOff}</span>
+                <button type="button" on:click={() => changeDaysOff(-1)} disabled={daysOff <= fixedDaysOff.length} aria-label={t.fewerDays}>−</button>
+                <output aria-label={t.daysOff}>{daysOff}</output>
+                <button type="button" on:click={() => changeDaysOff(1)} aria-label={t.moreDays}>+</button>
             </div>
             <div class="field pick">
-                <span class="name">Breaks</span>
-                <span class="value"><span class="text">{breakStyles.find(({ value }) => value === breakStyle)?.label}</span></span>
-                <select value={breakStyle} on:change={handleBreakStyleChange} aria-label="Kind of breaks">
-                    {#each breakStyles as { value, label }}
-                        <option {value}>{label}</option>
+                <span class="name">{t.breaks}</span>
+                <span class="value"><span class="text">{t.breakStyles[breakStyle]}</span></span>
+                <select value={breakStyle} on:change={handleBreakStyleChange} aria-label={t.kindOfBreaks}>
+                    {#each breakStyles as style}
+                        <option value={style}>{t.breakStyles[style]}</option>
                     {/each}
                 </select>
             </div>
             <div class="field stepper">
-                <span class="name">Year</span>
-                <button type="button" on:click={() => changeYear(-1)} aria-label="Previous year">‹</button>
-                <output aria-label="Year">{year ?? defaultYear}</output>
-                <button type="button" on:click={() => changeYear(1)} aria-label="Next year">›</button>
+                <span class="name">{t.year}</span>
+                <button type="button" on:click={() => changeYear(-1)} aria-label={t.previousYear}>‹</button>
+                <output aria-label={t.year}>{year ?? defaultYear}</output>
+                <button type="button" on:click={() => changeYear(1)} aria-label={t.nextYear}>›</button>
             </div>
-            <button type="button" class="field pick" on:click={openDatePicker} aria-label="Start date: {formatStartDate(startDate)}">
-                <span class="name">Starting</span>
-                <span class="value">{formatStartDate(startDate)}</span>
+            <button type="button" class="field pick" on:click={openDatePicker} aria-label="{t.startDate}: {formatStartDate(startDate, language)}">
+                <span class="name">{t.starting}</span>
+                <span class="value">{formatStartDate(startDate, language)}</span>
             </button>
         </div>
 
         {#if year && (year !== defaultYear || selectedCountry !== defaultCountry)}
             <button type="button" class="link" on:click={resetToDefault}>
                 {year !== defaultYear && selectedCountry !== defaultCountry
-                    ? `Reset to current country and ${defaultYear}`
+                    ? t.resetCountryAndYear(defaultYear)
                     : year !== defaultYear
-                    ? `Reset to ${defaultYear}`
-                    : 'Reset to current country'}
+                    ? t.resetYear(defaultYear)
+                    : t.resetCountry}
             </button>
         {/if}
     </header>
 
     <main id="calendar" class:loading={!year}>
         <div class="key">
-            <span><i class="off"></i>Day off</span>
-            <span><i class="holiday"></i>Public holiday</span>
-            <span><i class="weekend"></i>Weekend</span>
-            <button type="button" class="adjust" aria-expanded={showSettings} on:click={() => showSettings = !showSettings}>Adjust</button>
+            <span><i class="off"></i>{t.dayOff}</span>
+            <span><i class="holiday"></i>{t.publicHoliday}</span>
+            <span><i class="weekend"></i>{t.weekend}</span>
+            <button type="button" class="adjust" aria-expanded={showSettings} on:click={() => showSettings = !showSettings}>{t.adjust}</button>
             {#if breakDayCounts.off > 0}
-                <button type="button" class="copy" on:click={copyDates} aria-live="polite">{copyLabel}</button>
+                <button type="button" class="copy" on:click={copyDates} aria-live="polite">{t[copyLabel]}</button>
             {/if}
         </div>
 
         {#if showSettings}
-            <section class="settings" aria-label="Adjust your plan">
-                <h2>Days you've picked</h2>
+            <section class="settings" aria-label={t.adjustPlan}>
+                <h2>{t.pickedDays}</h2>
                 {#if sortedFixedDaysOff.length > 0}
-                    <p>Your other days off are planned around these.</p>
+                    <p>{t.pickedDaysHelp}</p>
                     <div class="pills">
                         {#each sortedFixedDaysOff as fixedDay}
-                            <button type="button" class="pill" on:click={() => toggleFixedDayOff(fixedDay)} aria-label="Remove {formatDate(fixedDay)}">
-                                {formatDate(fixedDay)} <span aria-hidden="true">×</span>
+                            <button type="button" class="pill" on:click={() => toggleFixedDayOff(fixedDay)} aria-label={t.remove(formatLong(fixedDay, language))}>
+                                {formatLong(fixedDay, language)} <span aria-hidden="true">×</span>
                             </button>
                         {/each}
                     </div>
                 {:else}
-                    <p>None yet. Pick a working day in the calendar to add one.</p>
+                    <p>{t.noPickedDays}</p>
                 {/if}
 
-                <h2>Public holidays</h2>
+                <h2>{t.publicHolidays}</h2>
                 {#if holidays.length > 0}
                     <p>
-                        {selectedState ? `${selectedState}, ` : ''}{selectedCountry} has {holidays.length} public holidays in {year}.
-                        Untick any you don't get off.
+                        {t.holidayCount(stateName ? `${stateName}, ${countryName}` : countryName, year, holidays.length)}
+                        {t.untickHolidays}
                     </p>
                     <ul class="holidays">
                         {#each holidays as holiday}
                             <li>
                                 <label>
                                     <input type="checkbox" checked={!holiday.hidden} on:change={() => toggleHolidayVisibility(holiday)} />
-                                    <span class="date">{formatShort(holiday.date)}</span>
+                                    <span class="date">{formatDate(holiday.date, language, { day: 'numeric', month: 'short' })}</span>
                                     <span class:struck={holiday.hidden}>{holiday.name}</span>
                                 </label>
                             </li>
                         {/each}
                     </ul>
                 {:else}
-                    <p>There are no public holidays listed for {selectedCountry || 'this country'} in {year}.</p>
+                    <p>{t.noHolidays(countryName, year)}</p>
                 {/if}
 
-                <h2>Weekend days</h2>
-                <p>Pick the days you don't work.</p>
+                <h2>{t.weekendDays}</h2>
+                <p>{t.weekendDaysHelp}</p>
                 <div class="pills">
-                    {#each getOrderedDays(selectedCountryCode) as { name, index }}
+                    {#each getOrderedDays(selectedCountryCode, language) as { name, index }}
                         <button type="button" class="pill" aria-pressed={weekendDays.includes(index)} on:click={() => toggleWeekendDay(index)}>{name}</button>
                     {/each}
                 </div>
             </section>
         {/if}
 
-        <p class="hint">Pick any working day to add it as a day off.</p>
+        <p class="hint">{t.hint}</p>
 
         <div class="months">
             {#each visibleMonths as month}
                 <CalendarMonth
+                    {t}
+                    {language}
                     {year}
                     {month}
                     {holidays}
@@ -826,28 +842,36 @@
 
         {#if year && activeMonths.length < months.length}
             <button type="button" class="pill" on:click={() => showExcludedMonths = !showExcludedMonths}>
-                {showExcludedMonths ? 'Hide' : 'Show'} months before your start date
+                {showExcludedMonths ? t.hideEarlierMonths : t.showEarlierMonths}
             </button>
         {/if}
 
         <footer>
-            <a class="coffee" href="https://buymeacoffee.com/zach.d" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">☕</span> Buy me a coffee</a>
+            <a class="coffee" href="https://buymeacoffee.com/zach.d" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">☕</span> {t.buyCoffee}</a>
             <p>
-                Made by <a href="https://zach.ie" target="_blank" rel="noopener">Zach</a>
-                <a href={selectedCountryCode ? `https://github.com/commenthol/date-holidays/blob/master/data/countries/${selectedCountryCode}.yaml` : 'https://github.com/commenthol/date-holidays'} target="_blank" rel="noopener noreferrer">Holiday data</a>
+                {t.madeBy} <a href="https://zach.ie" target="_blank" rel="noopener">Zach</a>
+                <a href={selectedCountryCode ? `https://github.com/commenthol/date-holidays/blob/master/data/countries/${selectedCountryCode}.yaml` : 'https://github.com/commenthol/date-holidays'} target="_blank" rel="noopener noreferrer">{t.holidayData}</a>
                 <a href="https://github.com/zachd/stretch-my-time-off" target="_blank" rel="noopener noreferrer">GitHub</a>
             </p>
+            <label class="language">
+                <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" /><ellipse cx="8" cy="8" rx="2.8" ry="6.5" /><path d="M1.5 8h13" /></svg>
+                <select value={language} on:change={handleLanguageChange} aria-label={t.language}>
+                    {#each Object.entries(languages) as [code, name]}
+                        <option value={code} lang={code}>{name}</option>
+                    {/each}
+                </select>
+            </label>
         </footer>
     </main>
 </div>
 
 <dialog bind:this={datePicker} aria-labelledby="date-picker-title" on:click|self={() => datePicker.close()}>
     <div class="picker">
-        <h2 id="date-picker-title">Set your start date</h2>
-        <p>Days before this are left out.</p>
+        <h2 id="date-picker-title">{t.setStartDate}</h2>
+        <p>{t.setStartDateHelp}</p>
         <input
             type="date"
-            aria-label="Start date"
+            aria-label={t.startDate}
             bind:value={datePickerValue}
             on:change={handleDatePickerChange}
             min="{year}-01-01"
@@ -855,13 +879,13 @@
         />
         <div class="pills">
             {#if isTodayInYear(year)}
-                <button type="button" class="pill" on:click={setStartDateToToday}>Set to today</button>
+                <button type="button" class="pill" on:click={setStartDateToToday}>{t.setToToday}</button>
             {/if}
             {#if year && !isStartDateJan1st(startDate)}
-                <button type="button" class="pill" on:click={resetStartDateToJan1}>Reset to Jan 1st</button>
+                <button type="button" class="pill" on:click={resetStartDateToJan1}>{t.resetTo(formatStartDate(new Date(year, 0, 1), language))}</button>
             {/if}
         </div>
-        <button type="button" class="done" on:click={() => datePicker.close()}>Done</button>
+        <button type="button" class="done" on:click={() => datePicker.close()}>{t.done}</button>
     </div>
 </dialog>
 
@@ -1215,6 +1239,11 @@
         font-variant-numeric: tabular-nums;
     }
 
+    /* Other languages write longer short dates, such as 12 sept. */
+    :global(html:not([lang='en'])) .date {
+        width: 4.8em;
+    }
+
     .struck {
         text-decoration: line-through;
         color: var(--soft);
@@ -1264,6 +1293,30 @@
 
     footer .coffee:hover {
         background: var(--line);
+    }
+
+    .language {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+    }
+
+    .language svg {
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.2;
+    }
+
+    .language select {
+        min-height: 44px;
+        padding: 0 4px;
+        border: 0;
+        border-radius: 8px;
+        background: none;
+    }
+
+    .language:hover {
+        color: var(--text);
     }
 
     footer a + a::before {
