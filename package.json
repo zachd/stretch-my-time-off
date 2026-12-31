@@ -27,5 +27,8 @@
 	"dependencies": {
 		"date-holidays": "^3.23.12",
 		"i18n-iso-countries": "^7.13.0"
+	},
+	"engines": {
+		"node": "22.x || 24.x"
 	}
 }
