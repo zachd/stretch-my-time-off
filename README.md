@@ -26,7 +26,8 @@ This project was created to efficiently manage vacation days by aligning them wi
 
 - **Country-Specific Holidays**: Fetches public holidays for your country.
 - **Optimized Days Off**: Calculates the best use of personal leave days.
-- **Interactive Calendar**: Visualizes holidays and optimized days off.
+- **Interactive Calendar**: Visualizes holidays and optimized days off. Tap a day to fix it as a day off.
+- **Break List**: Shows each break, its length and how many days off it uses.
 - **Responsive Design**: Compatible with desktop and mobile devices.
 
 ## Tech Stack

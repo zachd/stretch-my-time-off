@@ -15,8 +15,8 @@
         max-width: 170px;
         padding: 5px 10px;
         border-radius: 8px;
-        background: #06303b;
-        color: #fff;
+        background: var(--text);
+        color: var(--bg);
         font-size: 13px;
         font-weight: 500;
         line-height: 1.35;
