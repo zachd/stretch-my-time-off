@@ -1,17 +1,32 @@
 <script lang="ts">
     import Tooltip from './Tooltip.svelte';
 
-    export let year: number;
-    export let month: number;
-    export let holidays: Array<{ date: Date; name: string; hidden?: boolean }>;
-    export let optimizedDaysOff: Date[];
-    export let consecutiveDaysOff: Array<{ startDate: Date; endDate: Date; totalDays: number }>;
-    export let selectedCountryCode: string;
-    export let weekendDays: number[] = [6, 0];
-    export let startDate: Date = new Date(year, 0, 1);
-    export let isActive: boolean = true;
-    export let fixedDaysOff: Date[] = [];
-    export let onDayClick: ((date: Date) => void) | undefined = undefined;
+    // Runes keep the helper functions below up to date when a prop they read changes
+    let {
+        year,
+        month,
+        holidays,
+        optimizedDaysOff,
+        consecutiveDaysOff,
+        selectedCountryCode,
+        weekendDays = [6, 0],
+        startDate = new Date(year, 0, 1),
+        isActive = true,
+        fixedDaysOff = [],
+        onDayClick
+    }: {
+        year: number;
+        month: number;
+        holidays: Array<{ date: Date; name: string; hidden?: boolean }>;
+        optimizedDaysOff: Date[];
+        consecutiveDaysOff: Array<{ startDate: Date; endDate: Date; totalDays: number }>;
+        selectedCountryCode: string;
+        weekendDays?: number[];
+        startDate?: Date;
+        isActive?: boolean;
+        fixedDaysOff?: Date[];
+        onDayClick?: (date: Date) => void;
+    } = $props();
 
     // Function to determine the first day of the week based on locale
     function getFirstDayOfWeek(locale: string): number {
@@ -32,10 +47,10 @@
     }
 
     // Reactive declarations
-    $: daysInMonth = getDaysInMonth(year, month);
-    $: locale = selectedCountryCode ? new Intl.Locale(selectedCountryCode).toString() : 'us';
-    $: firstDayOfWeek = getFirstDayOfWeek(locale);
-    $: adjustedFirstDay = (getFirstDayOfMonth(year, month) - firstDayOfWeek + 7) % 7;
+    const daysInMonth = $derived(getDaysInMonth(year, month));
+    const locale = $derived(selectedCountryCode ? new Intl.Locale(selectedCountryCode).toString() : 'us');
+    const firstDayOfWeek = $derived(getFirstDayOfWeek(locale));
+    const adjustedFirstDay = $derived((getFirstDayOfMonth(year, month) - firstDayOfWeek + 7) % 7);
 
     function getDaysInMonth(year: number, month: number): number {
         return new Date(year, month + 1, 0).getDate();
@@ -130,8 +145,8 @@
 
     const dayInitials = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
-    $: breaks = consecutiveDaysOff.filter(period => getDominantMonth(period) === month);
-    $: orderedDayInitials = dayInitials.slice(firstDayOfWeek).concat(dayInitials.slice(0, firstDayOfWeek));
+    const breaks = $derived(consecutiveDaysOff.filter(period => getDominantMonth(period) === month));
+    const orderedDayInitials = $derived(dayInitials.slice(firstDayOfWeek).concat(dayInitials.slice(0, firstDayOfWeek)));
 </script>
 
 <section class="month" class:inactive={!isActive} class:empty={breaks.length === 0}>
@@ -168,7 +183,7 @@
                 class:struck={past || holiday?.hidden}
                 aria-label={canClick ? `${date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}. ${tooltip}` : undefined}
                 aria-pressed={canClick ? fixed : undefined}
-                on:click={() => handleDayClick(day)}
+                onclick={() => handleDayClick(day)}
             >
                 <span class="number">{day}</span>
                 <Tooltip text={tooltip} align={column < 2 ? 'left' : column > 4 ? 'right' : 'center'} />
