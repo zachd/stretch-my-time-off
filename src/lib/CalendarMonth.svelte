@@ -128,17 +128,17 @@
         return startDays > period.endDate.getDate() ? startMonth : endMonth;
     }
 
-    function formatShort(date: Date): string {
-        return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
-    }
-
     const dayInitials = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
+    $: breaks = consecutiveDaysOff.filter(period => getDominantMonth(period) === month);
     $: orderedDayInitials = dayInitials.slice(firstDayOfWeek).concat(dayInitials.slice(0, firstDayOfWeek));
 </script>
 
-<section class="month" class:inactive={!isActive}>
-    <h3>{new Date(year, month).toLocaleString('en-GB', { month: 'long' })}</h3>
+<section class="month" class:inactive={!isActive} class:empty={breaks.length === 0}>
+    <h3>
+        {new Date(year, month).toLocaleString('en-GB', { month: 'long' })}
+        {#if breaks.length > 0}<span>{breaks.map(period => period.totalDays).join(' + ')} days</span>{/if}
+    </h3>
 
     <div class="days">
         {#each orderedDayInitials as dayInitial}
@@ -175,15 +175,6 @@
             </svelte:element>
         {/each}
     </div>
-
-    <ul>
-        {#each consecutiveDaysOff.filter(period => getDominantMonth(period) === month) as period}
-            <li>
-                <span>{formatShort(period.startDate)} – {formatShort(period.endDate)}</span>
-                <strong>{period.totalDays}&nbsp;days</strong>
-            </li>
-        {/each}
-    </ul>
 </section>
 
 <style>
@@ -195,9 +186,17 @@
         opacity: 0.5;
     }
 
+    /* Months and days without a break step back, so the breaks carry the page */
+    .empty h3 {
+        color: var(--soft);
+        font-weight: 500;
+    }
+
     h3 {
         margin: 0 0 8px;
-        padding-left: 3%;
+        display: flex;
+        justify-content: space-between;
+        padding: 0 4%;
         font-size: 15px;
         font-weight: 600;
         line-height: 1.3;
@@ -223,31 +222,31 @@
         padding: 0;
         border: 0;
         background: none;
-        color: var(--text);
+        color: var(--plain);
         font-size: clamp(12px, 5.6cqi, 14px);
         line-height: 1;
         font-variant-numeric: tabular-nums;
     }
 
     .weekend {
-        color: #8b8b96;
+        color: var(--quiet);
     }
 
     .off,
     .holiday {
-        border-radius: 28%;
+        border-radius: var(--round, 28%);
         color: var(--on-colour);
         font-weight: 650;
     }
 
     .off { background: var(--off); }
-    .holiday { background: var(--holiday); }
-    .weekend.in-break { background: var(--weekend); color: var(--text); font-weight: 600; }
+    .holiday { background: var(--holiday); color: var(--on-holiday); }
+    .weekend.in-break { background: var(--weekend); color: var(--on-weekend); font-weight: 600; }
 
     /* A break reads as one bar, rounded at its ends and where the week wraps */
     .in-break { border-radius: 0; }
-    .starts { border-start-start-radius: 28%; border-end-start-radius: 28%; }
-    .ends { border-start-end-radius: 28%; border-end-end-radius: 28%; }
+    .starts { border-start-start-radius: var(--round, 28%); border-end-start-radius: var(--round, 28%); }
+    .ends { border-start-end-radius: var(--round, 28%); border-end-end-radius: var(--round, 28%); }
 
     .fixed .number {
         display: grid;
@@ -258,41 +257,28 @@
         border-radius: 50%;
     }
 
-    ul {
-        list-style: none;
-        margin: 8px 0 0;
-        padding: 0 3%;
-        font-size: 14px;
+    h3 span {
+        font-weight: 400;
         color: var(--soft);
-    }
-
-    li {
-        display: flex;
-        flex-wrap: wrap;
-        justify-content: space-between;
-        column-gap: 8px;
-    }
-
-    strong {
-        font-weight: 600;
-        color: var(--text);
     }
 
     .struck .number { text-decoration: line-through; }
     .past .number { opacity: 0.5; }
 
     button.day:hover {
+        color: var(--text);
         box-shadow: inset 0 0 0 1.5px var(--soft);
-        border-radius: 28%;
+        border-radius: var(--round, 28%);
     }
 
     button.day.off:hover {
+        color: var(--on-colour);
         box-shadow: inset 0 0 0 1.5px var(--on-colour);
         border-radius: 0;
     }
 
-    button.day.off.starts:hover { border-start-start-radius: 28%; border-end-start-radius: 28%; }
-    button.day.off.ends:hover { border-start-end-radius: 28%; border-end-end-radius: 28%; }
+    button.day.off.starts:hover { border-start-start-radius: var(--round, 28%); border-end-start-radius: var(--round, 28%); }
+    button.day.off.ends:hover { border-start-end-radius: var(--round, 28%); border-end-end-radius: var(--round, 28%); }
 
     button.day:focus-visible {
         z-index: 1;
@@ -302,5 +288,10 @@
     .day:hover :global(.tooltip),
     .day:focus-visible :global(.tooltip) {
         display: block;
+    }
+
+    @media (min-width: 1040px) {
+        .day { --round: 7px; aspect-ratio: auto; height: var(--day-height); }
+        .fixed .number { width: auto; height: 80%; }
     }
 </style>

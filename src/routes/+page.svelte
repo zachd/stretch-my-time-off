@@ -24,7 +24,7 @@
     let visibleMonths: number[] = [];
 
     // Default settings
-    let defaultYear: number = new Date().getFullYear();
+    let defaultYear: number = getDefaultYear();
     let defaultCountry: string = '';
     let defaultDaysOff: number = 0;
 
@@ -99,10 +99,16 @@
         updateHolidays();
     }
 
+    // In December there's nothing left of this year to plan
+    function getDefaultYear(): number {
+        const today = new Date();
+        return today.getFullYear() + (today.getMonth() === 11 ? 1 : 0);
+    }
+
     onMount(() => {
 
         fetchCountryCode().then(() => {
-            defaultYear = new Date().getFullYear();
+            defaultYear = getDefaultYear();
             defaultCountry = selectedCountry;
             defaultDaysOff = ptoData[selectedCountryCode] || 0;
 
@@ -110,7 +116,8 @@
             const storedCountry = localStorage.getItem('selectedCountry');
             const storedDaysOff = localStorage.getItem('daysOff');
 
-            year = storedYear ? parseInt(storedYear, 10) : defaultYear;
+            // A year that's already over isn't worth reopening
+            year = storedYear ? Math.max(parseInt(storedYear, 10), defaultYear) : defaultYear;
             selectedCountry = storedCountry || defaultCountry;
             
             // Load state per country
@@ -491,6 +498,40 @@
         datePicker.showModal();
     }
 
+    // The days to book, one line for each break
+    function getBookingText(): string {
+        const days = [...optimizedDaysOff, ...fixedDaysOff].sort((a, b) => a.getTime() - b.getTime());
+        const groups: Date[][] = [];
+        let lastBreak: unknown;
+        for (const day of days) {
+            const period = consecutiveDaysOff.find(({ startDate, endDate }) => day >= startDate && day <= endDate);
+            if (period && period === lastBreak) groups[groups.length - 1].push(day);
+            else groups.push([day]);
+            lastBreak = period;
+        }
+        const name = (day: Date) => day.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+        const lines = groups.map(group => `${name(group[0])}${group.length > 1 ? ` to ${name(group[group.length - 1])}` : ''} (${group.length} ${group.length === 1 ? 'day' : 'days'})`);
+        return `Days off to book in ${year}\n\n${lines.join('\n')}`;
+    }
+
+    // One settings panel at a time, since they open over the calendar on a computer
+    function togglePanel(panel: 'showFixedDaysOffList' | 'showHolidaysList' | 'showWeekendSettings' | null) {
+        showFixedDaysOffList = panel === 'showFixedDaysOffList' && !showFixedDaysOffList;
+        showHolidaysList = panel === 'showHolidaysList' && !showHolidaysList;
+        showWeekendSettings = panel === 'showWeekendSettings' && !showWeekendSettings;
+    }
+
+    let copyLabel = 'Copy dates to book';
+    async function copyDates() {
+        try {
+            await navigator.clipboard.writeText(getBookingText());
+            copyLabel = 'Copied';
+        } catch {
+            copyLabel = "Couldn't copy";
+        }
+        setTimeout(() => copyLabel = 'Copy dates to book', 2000);
+    }
+
     function formatShort(date: Date): string {
         return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
     }
@@ -617,6 +658,8 @@
     }
 </script>
 
+<svelte:window on:keydown={event => event.key === 'Escape' && togglePanel(null)} />
+
 <div class="app">
     <header>
         <img class="logo" src="{assets}/favicon.png" alt="" width="512" height="512" />
@@ -686,9 +729,9 @@
         {#if year && (year !== defaultYear || selectedCountry !== defaultCountry)}
             <button type="button" class="link" on:click={resetToDefault}>
                 {year !== defaultYear && selectedCountry !== defaultCountry
-                    ? 'Reset to current country and year'
+                    ? `Reset to current country and ${defaultYear}`
                     : year !== defaultYear
-                    ? 'Reset to current year'
+                    ? `Reset to ${defaultYear}`
                     : 'Reset to current country'}
             </button>
         {/if}
@@ -696,15 +739,18 @@
 
     <main id="calendar">
         <div class="key">
-            <button type="button" aria-expanded={showFixedDaysOffList} on:click={() => showFixedDaysOffList = !showFixedDaysOffList}>
+            <button type="button" aria-expanded={showFixedDaysOffList} on:click={() => togglePanel('showFixedDaysOffList')}>
                 <i class="off"></i>Days off <span>{breakDayCounts.off}</span>
             </button>
-            <button type="button" aria-expanded={showHolidaysList} on:click={() => showHolidaysList = !showHolidaysList}>
+            <button type="button" aria-expanded={showHolidaysList} on:click={() => togglePanel('showHolidaysList')}>
                 <i class="holiday"></i>Public holidays <span>{breakDayCounts.holiday}</span>
             </button>
-            <button type="button" aria-expanded={showWeekendSettings} on:click={() => showWeekendSettings = !showWeekendSettings}>
+            <button type="button" aria-expanded={showWeekendSettings} on:click={() => togglePanel('showWeekendSettings')}>
                 <i class="weekend"></i>Weekends <span>{breakDayCounts.weekend}</span>
             </button>
+            {#if breakDayCounts.off > 0}
+                <button type="button" class="copy" on:click={copyDates} aria-live="polite">{copyLabel}</button>
+            {/if}
         </div>
 
         {#if showFixedDaysOffList}
@@ -786,24 +832,11 @@
             </button>
         {/if}
 
-        <footer id="how-it-works">
-            <h2>How does this work?</h2>
-            <div class="explain">
-                <p>
-                    We detect your country from your IP, then use the government-mandated minimum days off from <a href="https://en.wikipedia.org/wiki/List_of_minimum_annual_leave_by_country" target="_blank" rel="noopener noreferrer">Wikipedia</a>
-                    and a <a href={selectedCountryCode ? `https://github.com/commenthol/date-holidays/blob/master/data/countries/${selectedCountryCode}.yaml` : 'https://github.com/commenthol/date-holidays'} target="_blank" rel="noopener noreferrer">list of public holidays</a>{selectedCountry ? ` for ${selectedCountry}` : ''}.
-                </p>
-                <p>
-                    Your days off fill the shortest gaps between holidays and weekends first. They're spread through the year to make as many breaks as possible.
-                </p>
-                <p>
-                    The total counts every day inside a break, including its weekends and holidays. Ordinary weekends don't count. It's slightly optimistic, but it captures the spirit.
-                </p>
-            </div>
-            <p class="credits">
-                Made with ☕ by <a href="https://zach.ie" target="_blank" rel="noopener">Zach</a> (+ GPT-4o, redesigned with Claude).
-                Built with <a href="https://kit.svelte.dev/" target="_blank" rel="noopener noreferrer">SvelteKit</a> and <a href="https://www.cursor.com/" target="_blank" rel="noopener noreferrer">Cursor</a>, hosted on <a href="https://vercel.com/" target="_blank" rel="noopener noreferrer">Vercel</a> with <a href="https://www.cloudflare.com/" target="_blank" rel="noopener noreferrer">Cloudflare</a>.
-                <a href="https://github.com/zachd/stretch-my-time-off" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+        <footer>
+            <p>
+                Made by <a href="https://zach.ie" target="_blank" rel="noopener">Zach</a>
+                <a href={selectedCountryCode ? `https://github.com/commenthol/date-holidays/blob/master/data/countries/${selectedCountryCode}.yaml` : 'https://github.com/commenthol/date-holidays'} target="_blank" rel="noopener noreferrer">Holiday data</a>
+                <a href="https://github.com/zachd/stretch-my-time-off" target="_blank" rel="noopener noreferrer">GitHub</a>
             </p>
         </footer>
     </main>
@@ -842,15 +875,15 @@
     }
 
     header {
-        padding-top: clamp(28px, 5vw, 60px);
+        padding-top: clamp(20px, 2.4vw, 32px);
         text-align: center;
     }
 
     main {
         display: grid;
         justify-items: center;
-        gap: 16px;
-        padding-block: clamp(28px, 4vw, 44px) 40px;
+        gap: 12px;
+        padding-block: 20px 40px;
     }
 
     main > * {
@@ -865,13 +898,13 @@
 
     .logo {
         display: block;
-        width: clamp(96px, 11vw, 136px);
+        width: clamp(96px, 8.4vw, 120px);
         height: auto;
-        margin: 0 auto 18px;
+        margin: 0 auto 12px;
     }
 
     h1 {
-        font-size: clamp(38px, 5.4vw, 64px);
+        font-size: clamp(36px, 4.2vw, 56px);
         font-weight: 650;
         line-height: 1.05;
         letter-spacing: -0.04em;
@@ -884,9 +917,10 @@
     }
 
     .result {
-        margin-top: 14px;
-        font-size: clamp(17px, 1.8vw, 21px);
-        color: var(--soft);
+        margin-top: 10px;
+        font-size: clamp(21px, 2vw, 27px);
+        line-height: 1.3;
+        letter-spacing: -0.015em;
         text-wrap: balance;
     }
 
@@ -901,13 +935,14 @@
         flex-wrap: wrap;
         justify-content: center;
         align-items: center;
-        gap: 10px;
+        column-gap: 0.4em;
     }
 
     .sentence {
-        max-width: 920px;
-        margin: clamp(24px, 3vw, 34px) auto 0;
-        font-size: clamp(17px, 1.7vw, 20px);
+        max-width: 1000px;
+        margin: 12px auto 0;
+        font-size: clamp(17px, 1.4vw, 19px);
+        color: var(--soft);
     }
 
     .loading {
@@ -920,15 +955,15 @@
         display: inline-flex;
         align-items: center;
         min-height: 44px;
-        border: 1px solid var(--line);
-        border-radius: 12px;
-        background: var(--panel);
+        color: var(--text);
         font-weight: 600;
     }
 
     .pick {
-        gap: 9px;
-        padding: 0 14px;
+        gap: 0.4em;
+        padding: 0;
+        border: 0;
+        background: none;
     }
 
     .pick::after,
@@ -936,10 +971,14 @@
         content: '';
         width: 6px;
         height: 6px;
-        margin: -3px 0 0 2px;
+        margin: -4px 3px 0 2px;
         border: solid var(--soft);
         border-width: 0 1.6px 1.6px 0;
         rotate: 45deg;
+    }
+
+    .pick:hover::after {
+        border-color: var(--text);
     }
 
     /* The select covers its label, so the label sets the width and the browser's own menu opens */
@@ -954,27 +993,29 @@
     .pick:has(select:focus-visible) {
         outline: 2px solid var(--text);
         outline-offset: 2px;
+        border-radius: 6px;
     }
 
     option {
-        background: var(--raised);
+        background: var(--panel);
+        color: var(--text);
     }
 
-    .pick:hover,
-    .stepper button:hover:not(:disabled) {
-        background: var(--raised);
-    }
-
+    /* A 28px circle inside a 40px target */
     .stepper button {
-        width: 42px;
-        height: 42px;
+        display: grid;
+        place-items: center;
+        width: 40px;
+        height: 44px;
         padding: 0;
         border: 0;
-        border-radius: 11px;
-        background: none;
-        font-size: 20px;
+        background: radial-gradient(circle, var(--raised) 13.5px, transparent 14px);
+        font-size: 18px;
         line-height: 1;
-        color: var(--soft);
+    }
+
+    .stepper button:hover:not(:disabled) {
+        background: radial-gradient(circle, var(--line) 13.5px, transparent 14px);
     }
 
     .stepper button:disabled {
@@ -983,7 +1024,7 @@
     }
 
     .stepper output {
-        min-width: 1.7em;
+        min-width: 1.4em;
         font-variant-numeric: tabular-nums;
     }
 
@@ -1018,22 +1059,27 @@
     .pill {
         display: inline-flex;
         align-items: center;
-        gap: 9px;
+        gap: 8px;
         min-height: 44px;
-        padding: 0 14px;
-        border: 1px solid var(--line);
-        border-radius: 12px;
+        padding: 0 10px;
+        border: 0;
+        border-radius: 10px;
         background: none;
         font-weight: 500;
     }
 
-    .key button:hover,
-    .pill:hover {
-        background: var(--panel);
+    .pill {
+        padding: 0 14px;
+        background: var(--raised);
     }
 
+    .key button {
+        color: var(--soft);
+    }
+
+    .key button:hover,
     .key button[aria-expanded='true'] {
-        background: var(--raised);
+        color: var(--text);
     }
 
     .key button[aria-expanded='true']::after {
@@ -1054,11 +1100,27 @@
 
     .pill[aria-pressed='true'] {
         border-color: transparent;
-        background: var(--weekend);
+        background: var(--text);
+        color: var(--bg);
     }
 
     .key {
         justify-content: center;
+    }
+
+    .key .copy {
+        margin-left: 10px;
+        padding: 0 16px;
+        background: var(--raised);
+        color: var(--text);
+    }
+
+    .key .copy:hover {
+        background: var(--line);
+    }
+
+    .key .copy::after {
+        display: none;
     }
 
     .settings {
@@ -1076,14 +1138,6 @@
 
     .settings p:last-child {
         margin-bottom: 0;
-    }
-
-    .settings .pill:hover {
-        background: var(--raised);
-    }
-
-    .settings .pill[aria-pressed='true']:hover {
-        background: var(--weekend);
     }
 
     .holidays {
@@ -1123,35 +1177,30 @@
     .months {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
-        gap: 34px 36px;
+        gap: 28px 44px;
         width: 100%;
         margin-top: 12px;
     }
 
     footer {
-        width: 100%;
-        margin-top: 28px;
-        padding-top: 24px;
-        border-top: 1px solid var(--line);
-    }
-
-    .explain {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
-        gap: 12px 36px;
-        margin: 8px 0 24px;
-        color: var(--soft);
-    }
-
-    .credits {
+        margin-top: 20px;
         font-size: 14px;
         color: var(--soft);
     }
 
-    a {
+    footer a {
+        color: inherit;
+        text-decoration: none;
+    }
+
+    footer a:hover {
         color: var(--text);
-        text-decoration-color: var(--soft);
-        text-underline-offset: 3px;
+    }
+
+    footer a + a::before {
+        content: '·';
+        margin: 0 7px 0 4px;
+        color: var(--soft);
     }
 
     dialog {
@@ -1202,14 +1251,42 @@
         font-weight: 600;
     }
 
-    @media (max-width: 1040px) {
+    @media (max-width: 1039px) {
         .months { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+
+    /* On a computer the year sits in three rows of four, with days a little flatter than square */
+    @media (min-width: 1040px) {
+        header { padding-top: clamp(18px, 2.4vh, 40px); }
+        .logo { width: clamp(88px, 11vh, 140px); margin-bottom: 10px; }
+        h1 { font-size: clamp(42px, 5.6vh, 60px); }
+        .result { margin-top: 8px; font-size: clamp(21px, 2.7vh, 28px); }
+        .sentence { margin-top: 8px; }
+        .link { position: absolute; top: 12px; right: var(--gutter); margin: 0; }
+        main { position: relative; padding-block: 8px 0; }
+        .months {
+            --day-height: clamp(25px, 3vh, 36px);
+            gap: 24px clamp(36px, 4vw, 60px);
+            margin-top: 8px;
+        }
+        footer { margin-top: 12px; padding-bottom: 20px; }
+        .settings {
+            position: absolute;
+            z-index: 20;
+            top: 60px;
+            width: min(640px, 100%);
+            max-height: 60vh;
+            overflow-y: auto;
+            border: 1px solid var(--line);
+            box-shadow: 0 16px 48px #000a;
+        }
     }
 
     @media (max-width: 760px) {
         .months { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 18px; }
-        .key { gap: 6px; }
-        .key button { gap: 7px; padding: 0 10px; font-size: 14px; }
+        .key { gap: 4px; }
+        .key button { gap: 5px; padding: 0 5px; font-size: 13px; }
+        .key .copy { margin: 0; font-size: 15px; }
         .key button::after { display: none; }
     }
 </style>
