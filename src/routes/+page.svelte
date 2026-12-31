@@ -5,7 +5,8 @@
     import enLocale from 'i18n-iso-countries/langs/en.json';
     import CalendarMonth from '../lib/CalendarMonth.svelte';
     import { getBreakDays } from '../lib/breakDays';
-    import { getHolidaysForYear, optimizeDaysOff, calculateConsecutiveDaysOff } from '../lib/holidayUtils';
+    import { getHolidaysForYear, calculateConsecutiveDaysOff } from '../lib/holidayUtils';
+    import { breakStyles, planDaysOff, type BreakStyle } from '../lib/breakStyles';
     import { ptoData } from '../lib/ptoData';
     import Holidays from 'date-holidays';
 
@@ -18,6 +19,7 @@
     let holidays: Array<{ date: Date; name: string; hidden?: boolean }> = [];
     let daysOff: number = 0;
     let optimizedDaysOff: Date[] = [];
+    let breakStyle: BreakStyle = 'holidays';
     let consecutiveDaysOff: Array<{ startDate: Date; endDate: Date; totalDays: number }> = [];
     let fixedDaysOff: Date[] = [];
     let showExcludedMonths: boolean = true;
@@ -114,6 +116,7 @@
             const storedYear = localStorage.getItem('year');
             const storedCountry = localStorage.getItem('selectedCountry');
             const storedDaysOff = localStorage.getItem('daysOff');
+            breakStyle = breakStyles.find(({ value }) => value === localStorage.getItem('breakStyle'))?.value ?? 'holidays';
 
             // A year that's already over isn't worth reopening
             year = storedYear ? Math.max(parseInt(storedYear, 10), defaultYear) : defaultYear;
@@ -225,7 +228,9 @@
             // Use baseDaysOff for optimization (not including fixed days in the budget)
             // Calculate it here to ensure it's always defined
             const budgetDaysOff = Math.max(0, (daysOff || 0) - (fixedDaysOff?.length || 0));
-            optimizedDaysOff = optimizeDaysOff(visibleHolidays, year, budgetDaysOff, weekendDays, startDate, fixedDaysOff);
+            optimizedDaysOff = planDaysOff(breakStyle, {
+                holidays: visibleHolidays, year, daysOff: budgetDaysOff, weekendDays, startDate, fixedDaysOff, countryCode: selectedCountryCode
+            });
             consecutiveDaysOff = calculateConsecutiveDaysOff(visibleHolidays, optimizedDaysOff, year, weekendDays, startDate, fixedDaysOff);
         } else {
             holidays = [];
@@ -528,6 +533,13 @@
         return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
     }
 
+    function handleBreakStyleChange(event: Event) {
+        const select = event.currentTarget as HTMLSelectElement;
+        breakStyle = select.value as BreakStyle;
+        localStorage.setItem('breakStyle', breakStyle);
+        updateHolidays();
+    }
+
     function changeDaysOff(change: number) {
         // Fixed days off are part of the total, so it can't go below them
         if (daysOff + change < fixedDaysOff.length) return;
@@ -702,6 +714,15 @@
                 <button type="button" on:click={() => changeDaysOff(-1)} disabled={daysOff <= fixedDaysOff.length} aria-label="One day off fewer">−</button>
                 <output aria-label="Days off">{daysOff}</output>
                 <button type="button" on:click={() => changeDaysOff(1)} aria-label="One more day off">+</button>
+            </div>
+            <div class="field pick">
+                <span class="name">Breaks</span>
+                <span class="value"><span class="text">{breakStyles.find(({ value }) => value === breakStyle)?.label}</span></span>
+                <select value={breakStyle} on:change={handleBreakStyleChange} aria-label="Kind of breaks">
+                    {#each breakStyles as { value, label }}
+                        <option {value}>{label}</option>
+                    {/each}
+                </select>
             </div>
             <div class="field stepper">
                 <span class="name">Year</span>
@@ -1304,8 +1325,26 @@
 
     @media (max-width: 1039px) {
         .months { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-        .field { padding-inline: 14px; }
-        .stepper { flex: none; }
+        .summary {
+            display: inline-flex;
+            max-width: 100%;
+            min-height: 48px;
+            margin-top: 16px;
+            padding: 0 18px;
+            align-items: center;
+            border: 0;
+            border-radius: 24px;
+            background: var(--raised);
+            font-size: 16px;
+            font-weight: 600;
+        }
+        .plan { display: none; width: min(100%, 440px); margin-top: 10px; padding-block: 4px; }
+        .plan.open { display: block; }
+        .field { display: flex; align-items: center; width: 100%; min-height: 56px; padding: 6px 16px; }
+        .field + .field::before { inset: 0 16px auto; width: auto; height: 1px; }
+        .name { flex: none; margin-right: auto; padding-right: 16px; font-size: 16px; }
+        .stepper button { width: 40px; height: 40px; }
+        .stepper output { min-width: 3.4em; }
     }
 
     /* On a computer the year sits in three rows of four, with days a little flatter than square */
@@ -1316,6 +1355,7 @@
         .result { margin-top: 8px; font-size: clamp(21px, 2.7vh, 28px); }
         .link { position: absolute; top: 12px; right: var(--gutter); margin: 0; }
         main { position: relative; padding-block: 12px 0; }
+        .field { padding-inline: clamp(14px, 1.7vw, 24px); }
         .months {
             --day-height: clamp(25px, 3vh, 36px);
             gap: 24px clamp(36px, 4vw, 60px);
@@ -1335,26 +1375,6 @@
     }
 
     @media (max-width: 760px) {
-        .summary {
-            display: inline-flex;
-            max-width: 100%;
-            min-height: 48px;
-            margin-top: 16px;
-            padding: 0 18px;
-            align-items: center;
-            border: 0;
-            border-radius: 24px;
-            background: var(--raised);
-            font-size: 16px;
-            font-weight: 600;
-        }
-        .plan { display: none; width: 100%; margin-top: 10px; padding-block: 4px; }
-        .plan.open { display: block; }
-        .field { display: flex; align-items: center; width: 100%; min-height: 56px; padding: 6px 16px; }
-        .field + .field::before { inset: 0 16px auto; width: auto; height: 1px; }
-        .name { flex: none; margin-right: auto; padding-right: 16px; font-size: 16px; }
-        .stepper button { width: 40px; height: 40px; }
-        .stepper output { min-width: 3.4em; }
         .months { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 18px; }
         .key { gap: 10px 14px; font-size: 14px; }
         .key button { font-size: 15px; }
