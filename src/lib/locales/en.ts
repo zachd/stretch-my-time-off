@@ -1,8 +1,8 @@
 const days = (count: number): string => `${count} ${count === 1 ? 'day' : 'days'}`;
 
 const messages = {
-    title: 'Stretch My Time Off - Optimise Your Vacation Days',
-    description: 'Unlock the secret to extending your vacation by optimising your time off.',
+    title: 'Stretch My Time Off: plan your days off around public holidays',
+    description: 'Choose your country and how many days off you have, and see which days to book for longer breaks.',
     language: 'Language',
 
     days,
@@ -10,8 +10,8 @@ const messages = {
     daysTotal: (sum: string): string => `${sum} days`,
     // The middle part is highlighted
     stretch: (from: number, to: number): [string, string, string] => [`Let's stretch your time off from ${days(from)} to `, days(to), ''],
-    chooseCountryToStart: 'Choose your country to start stretching',
-    addDaysToStart: 'Add some days off to start stretching',
+    chooseCountryToStart: 'Choose your country to see your plan',
+    addDaysToStart: 'Add some days off to see your plan',
 
     chooseCountry: 'Choose a country',
     choose: 'Choose',
@@ -39,37 +39,36 @@ const messages = {
     weekend: 'Weekend',
     adjust: 'Adjust',
     adjustPlan: 'Adjust your plan',
-    copyDates: 'Copy dates to book',
+    copyDates: 'Copy dates',
     copied: 'Copied',
     copyFailed: "Couldn't copy",
     bookingTitle: (year: number): string => `Days off to book in ${year}`,
     dateRange: (first: string, last: string): string => `${first} to ${last}`,
 
-    lockedDays: "Days you've locked in",
-    lockedDaysHelp: 'These stay put, and the rest of your days off are planned around them.',
-    noLockedDays: 'None yet. Pick a working day in the calendar to lock it in as time off.',
+    lockedDays: 'Locked-in days',
+    lockedDaysHelp: 'Your other days off are planned around these.',
+    noLockedDays: 'None yet. Pick a working day in the calendar to add one.',
     remove: (date: string): string => `Remove ${date}`,
     publicHolidays: 'Public holidays',
-    holidayCount: (place: string, year: number, total: number, counted: number): string =>
-        `${place} has ${total} public holidays in ${year}${counted < total ? `, and you're counting ${counted}` : ''}.`,
+    holidayCount: (place: string, year: number, total: number): string => `${place} has ${total} public holidays in ${year}.`,
     untickHolidays: "Untick any you don't get off.",
     noHolidays: (place: string, year: number): string => `There are no public holidays listed for ${place || 'this country'} in ${year}.`,
     weekendDays: 'Weekend days',
-    weekendDaysHelp: 'Choose the days you never work.',
-    hint: 'Need a certain day off? Pick it in the calendar to lock it in, and the rest is planned around it.',
+    weekendDaysHelp: "Pick the days you don't work.",
+    hint: 'Pick any working day to lock it in as a day off.',
     showEarlierMonths: 'Show months before your start date',
     hideEarlierMonths: 'Hide months before your start date',
 
     // Shown when pointing at a day
     notCounted: (holiday: string): string => `${holiday} (not counted)`,
-    fixedDay: 'Your fixed day off. Tap to remove',
+    fixedDay: 'Locked in. Tap to remove',
     suggestedDay: 'Suggested day off',
-    suggestedDayTap: 'Suggested day off. Tap to fix it',
-    lockDay: 'Tap to lock in this day off',
+    suggestedDayTap: 'Suggested day off. Tap to lock in',
+    lockDay: 'Tap to lock in',
     beforeStart: 'Before your start date',
 
     setStartDate: 'Set your start date',
-    setStartDateHelp: (year: number): string => `Days before this in ${year} are left out of the plan.`,
+    setStartDateHelp: 'Days before this are left out.',
     setToToday: 'Set to today',
     resetTo: (date: string): string => `Reset to ${date}`,
     done: 'Done',
