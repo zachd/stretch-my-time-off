@@ -31,8 +31,8 @@ describe('translations', () => {
             if (typeof value === 'string') expect(value.trim(), key).not.toBe('');
         }
         expect(messages.stretch(25, 62).join('')).toMatch(/25.*62/);
-        const count = messages.holidayCount('X', 2027, 13, 11);
-        for (const part of ['X', '2027', '13', '11']) expect(count).toContain(part);
+        const count = messages.holidayCount('X', 2027, 13);
+        for (const part of ['X', '2027', '13']) expect(count).toContain(part);
     });
 
     it('names countries and holidays in the language', () => {

@@ -194,7 +194,7 @@
 
     async function fetchCountryCode() {
         try {
-            const response = await fetch('https://stretchmytimeoff.com/cdn-cgi/trace');
+            const response = await fetch('https://stretchmytimeoff.com/cdn-cgi/trace', { signal: AbortSignal.timeout(2000) });
             const text = await response.text();
             const countryCodeMatch = text.match(/loc=(\w+)/);
             const countryCode = countryCodeMatch ? countryCodeMatch[1] : '';
@@ -391,7 +391,6 @@
     $: stretch = t.stretch(daysOff, breakDays.length);
     $: sortedFixedDaysOff = [...fixedDaysOff].sort((a, b) => a.getTime() - b.getTime());
 
-    $: visibleHolidaysCount = holidays.filter(h => !h.hidden).length;
 
     // Get start date for a given year from localStorage
     function getStartDate(year: number): Date {
@@ -761,7 +760,7 @@
         {/if}
     </header>
 
-    <main id="calendar">
+    <main id="calendar" class:loading={!year}>
         <div class="key">
             <span><i class="off"></i>{t.dayOff}</span>
             <span><i class="holiday"></i>{t.publicHoliday}</span>
@@ -791,7 +790,7 @@
                 <h2>{t.publicHolidays}</h2>
                 {#if holidays.length > 0}
                     <p>
-                        {t.holidayCount(stateName ? `${stateName}, ${countryName}` : countryName, year, holidays.length, visibleHolidaysCount)}
+                        {t.holidayCount(stateName ? `${stateName}, ${countryName}` : countryName, year, holidays.length)}
                         {t.untickHolidays}
                     </p>
                     <ul class="holidays">
@@ -819,9 +818,7 @@
             </section>
         {/if}
 
-        {#if breakDayCounts.off > 0 && fixedDaysOff.length === 0}
-            <p class="hint">{t.hint}</p>
-        {/if}
+        <p class="hint">{t.hint}</p>
 
         <div class="months">
             {#each visibleMonths as month}
@@ -871,7 +868,7 @@
 <dialog bind:this={datePicker} aria-labelledby="date-picker-title" on:click|self={() => datePicker.close()}>
     <div class="picker">
         <h2 id="date-picker-title">{t.setStartDate}</h2>
-        <p>{t.setStartDateHelp(year)}</p>
+        <p>{t.setStartDateHelp}</p>
         <input
             type="date"
             aria-label={t.startDate}
