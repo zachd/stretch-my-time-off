@@ -11,8 +11,6 @@
     export let startDate: Date = new Date(year, 0, 1);
     export let isActive: boolean = true;
     export let fixedDaysOff: Date[] = [];
-    // A break to pick out from the rest
-    export let highlight: { startDate: Date; endDate: Date } | null = null;
     export let onDayClick: ((date: Date) => void) | undefined = undefined;
 
     // Function to determine the first day of the week based on locale
@@ -120,12 +118,26 @@
         return date < startDateInYear;
     }
 
+    // A break that spans two months is listed under the one with more of its days
+    function getDominantMonth(period: { startDate: Date; endDate: Date }): number {
+        const startMonth = period.startDate.getMonth();
+        const endMonth = period.endDate.getMonth();
+        if (startMonth === endMonth) return startMonth;
+
+        const startDays = getDaysInMonth(year, startMonth) - period.startDate.getDate() + 1;
+        return startDays > period.endDate.getDate() ? startMonth : endMonth;
+    }
+
+    function formatShort(date: Date): string {
+        return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    }
+
     const dayInitials = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
     $: orderedDayInitials = dayInitials.slice(firstDayOfWeek).concat(dayInitials.slice(0, firstDayOfWeek));
 </script>
 
-<section class="month" id="month-{month}" class:inactive={!isActive}>
+<section class="month" class:inactive={!isActive}>
     <h3>{new Date(year, month).toLocaleString('en-GB', { month: 'long' })}</h3>
 
     <div class="days">
@@ -153,7 +165,6 @@
                 class="day {kind} {getBreakShape(day, column)}"
                 class:fixed
                 class:past
-                class:faded={highlight && (date < highlight.startDate || date > highlight.endDate)}
                 class:struck={past || holiday?.hidden}
                 aria-label={canClick ? `${date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}. ${tooltip}` : undefined}
                 aria-pressed={canClick ? fixed : undefined}
@@ -164,12 +175,20 @@
             </svelte:element>
         {/each}
     </div>
+
+    <ul>
+        {#each consecutiveDaysOff.filter(period => getDominantMonth(period) === month) as period}
+            <li>
+                <span>{formatShort(period.startDate)} – {formatShort(period.endDate)}</span>
+                <strong>{period.totalDays}&nbsp;days</strong>
+            </li>
+        {/each}
+    </ul>
 </section>
 
 <style>
     .month {
         container-type: inline-size;
-        scroll-margin: 24px;
     }
 
     .inactive {
@@ -208,7 +227,6 @@
         font-size: clamp(12px, 5.6cqi, 14px);
         line-height: 1;
         font-variant-numeric: tabular-nums;
-        transition: opacity 0.15s;
     }
 
     .weekend {
@@ -240,9 +258,28 @@
         border-radius: 50%;
     }
 
+    ul {
+        list-style: none;
+        margin: 8px 0 0;
+        padding: 0 3%;
+        font-size: 14px;
+        color: var(--soft);
+    }
+
+    li {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: space-between;
+        column-gap: 8px;
+    }
+
+    strong {
+        font-weight: 600;
+        color: var(--text);
+    }
+
     .struck .number { text-decoration: line-through; }
     .past .number { opacity: 0.5; }
-    .faded { opacity: 0.22; }
 
     button.day:hover {
         box-shadow: inset 0 0 0 1.5px var(--soft);
