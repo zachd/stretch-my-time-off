@@ -32,10 +32,9 @@
     let selectedStateCode: string = '';
     let statesList: Record<string, string> = {};
 
-    let showHolidaysList: boolean = false;
+    let showSettings: boolean = false;
+    let showPlan: boolean = false;
 
-    let showWeekendSettings: boolean = false;
-    let showFixedDaysOffList: boolean = false;
     let weekendDays: number[] = [];
 
     // Start date state
@@ -514,13 +513,6 @@
         return `Days off to book in ${year}\n\n${lines.join('\n')}`;
     }
 
-    // One settings panel at a time, since they open over the calendar on a computer
-    function togglePanel(panel: 'showFixedDaysOffList' | 'showHolidaysList' | 'showWeekendSettings' | null) {
-        showFixedDaysOffList = panel === 'showFixedDaysOffList' && !showFixedDaysOffList;
-        showHolidaysList = panel === 'showHolidaysList' && !showHolidaysList;
-        showWeekendSettings = panel === 'showWeekendSettings' && !showWeekendSettings;
-    }
-
     let copyLabel = 'Copy dates to book';
     async function copyDates() {
         try {
@@ -658,7 +650,7 @@
     }
 </script>
 
-<svelte:window on:keydown={event => event.key === 'Escape' && togglePanel(null)} />
+<svelte:window on:keydown={event => event.key === 'Escape' && (showSettings = false)} />
 
 <div class="app">
     <header>
@@ -677,7 +669,14 @@
             {/if}
         </p>
 
-        <div class="plan" class:loading={!year}>
+        <button type="button" class="summary" class:loading={!year} aria-expanded={showPlan} aria-controls="plan" on:click={() => showPlan = !showPlan}>
+            <span class="value">
+                {#if selectedCountryCode}<span aria-hidden="true">{getFlagEmoji(selectedCountryCode)}</span>{/if}
+                <span class="text">{selectedState || selectedCountry || 'Choose a country'}</span>
+                <span>· {daysOff} {daysOff === 1 ? 'day' : 'days'} · {year ?? defaultYear}</span>
+            </span>
+        </button>
+        <div id="plan" class="plan" class:open={showPlan} class:loading={!year}>
             <div class="field pick">
                 <span class="name">Country</span>
                 <span class="value">
@@ -734,23 +733,18 @@
 
     <main id="calendar">
         <div class="key">
-            <button type="button" aria-expanded={showFixedDaysOffList} on:click={() => togglePanel('showFixedDaysOffList')}>
-                <i class="off"></i>Days off <span>{breakDayCounts.off}</span>
-            </button>
-            <button type="button" aria-expanded={showHolidaysList} on:click={() => togglePanel('showHolidaysList')}>
-                <i class="holiday"></i>Public holidays <span>{breakDayCounts.holiday}</span>
-            </button>
-            <button type="button" aria-expanded={showWeekendSettings} on:click={() => togglePanel('showWeekendSettings')}>
-                <i class="weekend"></i>Weekends <span>{breakDayCounts.weekend}</span>
-            </button>
+            <span><i class="off"></i>Day off</span>
+            <span><i class="holiday"></i>Public holiday</span>
+            <span><i class="weekend"></i>Weekend</span>
+            <button type="button" class="adjust" aria-expanded={showSettings} on:click={() => showSettings = !showSettings}>Adjust</button>
             {#if breakDayCounts.off > 0}
                 <button type="button" class="copy" on:click={copyDates} aria-live="polite">{copyLabel}</button>
             {/if}
         </div>
 
-        {#if showFixedDaysOffList}
-            <section class="settings">
-                <h2>Fixed days off</h2>
+        {#if showSettings}
+            <section class="settings" aria-label="Adjust your plan">
+                <h2>Days you've locked in</h2>
                 {#if sortedFixedDaysOff.length > 0}
                     <p>These stay put, and the rest of your days off are planned around them.</p>
                     <div class="pills">
@@ -761,13 +755,9 @@
                         {/each}
                     </div>
                 {:else}
-                    <p>Tap any working day in the calendar to fix it as a day off. The rest of your days off are planned around it.</p>
+                    <p>None yet. Pick a working day in the calendar to lock it in as time off.</p>
                 {/if}
-            </section>
-        {/if}
 
-        {#if showHolidaysList}
-            <section class="settings">
                 <h2>Public holidays</h2>
                 {#if holidays.length > 0}
                     <p>
@@ -788,11 +778,7 @@
                 {:else}
                     <p>There are no public holidays listed for {selectedCountry || 'this country'} in {year}.</p>
                 {/if}
-            </section>
-        {/if}
 
-        {#if showWeekendSettings}
-            <section class="settings">
                 <h2>Weekend days</h2>
                 <p>Choose the days you never work.</p>
                 <div class="pills">
@@ -801,6 +787,10 @@
                     {/each}
                 </div>
             </section>
+        {/if}
+
+        {#if breakDayCounts.off > 0 && fixedDaysOff.length === 0}
+            <p class="hint">Need a certain day off? Pick it in the calendar to lock it in, and the rest is planned around it.</p>
         {/if}
 
         <div class="months">
@@ -828,6 +818,7 @@
         {/if}
 
         <footer>
+            <a class="coffee" href="https://buymeacoffee.com/zach.d" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">☕</span> Buy me a coffee</a>
             <p>
                 Made by <a href="https://zach.ie" target="_blank" rel="noopener">Zach</a>
                 <a href={selectedCountryCode ? `https://github.com/commenthol/date-holidays/blob/master/data/countries/${selectedCountryCode}.yaml` : 'https://github.com/commenthol/date-holidays'} target="_blank" rel="noopener noreferrer">Holiday data</a>
@@ -983,8 +974,12 @@
         text-overflow: ellipsis;
     }
 
+    .summary {
+        display: none;
+    }
+
     .value::after,
-    .key button::after {
+    .adjust::after {
         content: '';
         flex: none;
         width: 6px;
@@ -1106,16 +1101,19 @@
         background: var(--raised);
     }
 
-    .key button {
+    .key > span {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
         color: var(--soft);
     }
 
-    .key button:hover,
-    .key button[aria-expanded='true'] {
-        color: var(--text);
+    .key button:hover {
+        background: var(--line);
     }
 
-    .key button[aria-expanded='true']::after {
+    .adjust[aria-expanded='true']::after,
+    .summary[aria-expanded='true'] .value::after {
         margin-top: 3px;
         rotate: 225deg;
     }
@@ -1126,11 +1124,6 @@
         border-radius: 4px;
     }
 
-    .key span {
-        color: var(--soft);
-        font-variant-numeric: tabular-nums;
-    }
-
     .pill[aria-pressed='true'] {
         border-color: transparent;
         background: var(--text);
@@ -1138,22 +1131,25 @@
     }
 
     .key {
+        align-items: center;
         justify-content: center;
+        column-gap: 20px;
     }
 
-    .key .copy {
-        margin-left: 10px;
+    .key button {
         padding: 0 16px;
         background: var(--raised);
-        color: var(--text);
     }
 
-    .key .copy:hover {
-        background: var(--line);
+    .key button + button {
+        margin-left: -10px;
     }
 
-    .key .copy::after {
-        display: none;
+    .hint {
+        color: var(--soft);
+        font-size: 14px;
+        text-align: center;
+        text-wrap: balance;
     }
 
     .settings {
@@ -1167,6 +1163,10 @@
         max-width: 65ch;
         margin: 4px 0 14px;
         color: var(--soft);
+    }
+
+    .settings h2:not(:first-child) {
+        margin-top: 24px;
     }
 
     .settings p:last-child {
@@ -1221,6 +1221,12 @@
         color: var(--soft);
     }
 
+    footer {
+        display: grid;
+        justify-items: center;
+        gap: 14px;
+    }
+
     footer a {
         color: inherit;
         text-decoration: none;
@@ -1228,6 +1234,23 @@
 
     footer a:hover {
         color: var(--text);
+    }
+
+    footer .coffee {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 44px;
+        padding: 0 18px;
+        border-radius: 22px;
+        background: var(--raised);
+        color: var(--text);
+        font-size: 15px;
+        font-weight: 600;
+    }
+
+    footer .coffee:hover {
+        background: var(--line);
     }
 
     footer a + a::before {
@@ -1307,7 +1330,7 @@
         .settings {
             position: absolute;
             z-index: 20;
-            top: 60px;
+            top: 64px;
             width: min(640px, 100%);
             max-height: 60vh;
             overflow-y: auto;
@@ -1317,16 +1340,29 @@
     }
 
     @media (max-width: 760px) {
-        .plan { display: block; width: 100%; padding-block: 4px; }
+        .summary {
+            display: inline-flex;
+            max-width: 100%;
+            min-height: 48px;
+            margin-top: 16px;
+            padding: 0 18px;
+            align-items: center;
+            border: 0;
+            border-radius: 24px;
+            background: var(--raised);
+            font-size: 16px;
+            font-weight: 600;
+        }
+        .plan { display: none; width: 100%; margin-top: 10px; padding-block: 4px; }
+        .plan.open { display: block; }
         .field { display: flex; align-items: center; width: 100%; min-height: 56px; padding: 6px 16px; }
         .field + .field::before { inset: 0 16px auto; width: auto; height: 1px; }
         .name { flex: none; margin-right: auto; padding-right: 16px; font-size: 16px; }
         .stepper button { width: 40px; height: 40px; }
         .stepper output { min-width: 3.4em; }
         .months { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 18px; }
-        .key { gap: 4px; }
-        .key button { gap: 5px; padding: 0 5px; font-size: 13px; }
-        .key .copy { margin: 0; font-size: 15px; }
-        .key button::after { display: none; }
+        .key { gap: 10px 14px; font-size: 14px; }
+        .key button { font-size: 15px; }
+        .key button + button { margin-left: -4px; }
     }
 </style>

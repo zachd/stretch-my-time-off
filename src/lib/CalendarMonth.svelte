@@ -79,7 +79,7 @@
         } else if (isOptimizedDayOff(day)) {
             return canClick ? 'Suggested day off. Tap to fix it' : 'Suggested day off';
         } else {
-            return canClick ? 'Tap to add a fixed day off' : 'Before your start date';
+            return canClick ? 'Tap to lock in this day off' : 'Before your start date';
         }
     }
 
