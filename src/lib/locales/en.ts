@@ -55,7 +55,6 @@ const messages = {
     noHolidays: (place: string, year: number): string => `There are no public holidays listed for ${place || 'this country'} in ${year}.`,
     weekendDays: 'Weekend days',
     weekendDaysHelp: "Pick the days you don't work.",
-    hint: 'Pick any working day to add it as a day off.',
     showEarlierMonths: 'Show months before your start date',
     hideEarlierMonths: 'Hide months before your start date',
 

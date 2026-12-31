@@ -51,7 +51,6 @@ const messages: Messages = {
     noHolidays: (place, year) => `${place ? `${place}: nenhum` : 'Nenhum'} feriado registrado em ${year}.`,
     weekendDays: 'Dias de fim de semana',
     weekendDaysHelp: 'Escolha os dias em que você não trabalha.',
-    hint: 'Escolha qualquer dia útil para adicioná-lo como folga.',
     showEarlierMonths: 'Mostrar os meses antes da data de início',
     hideEarlierMonths: 'Ocultar os meses antes da data de início',
     notCounted: (holiday) => `${holiday} (não conta)`,

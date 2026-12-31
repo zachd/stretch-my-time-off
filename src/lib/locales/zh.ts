@@ -51,7 +51,6 @@ const messages: Messages = {
     noHolidays: (place, year) => `${place || '该国家或地区'}在${year}年没有公共假日数据。`,
     weekendDays: '周末',
     weekendDaysHelp: '选择您不上班的日子。',
-    hint: '选择任意工作日，即可将其添加为休假。',
     showEarlierMonths: '显示开始日期之前的月份',
     hideEarlierMonths: '隐藏开始日期之前的月份',
     notCounted: (holiday) => `${holiday}（未计入）`,

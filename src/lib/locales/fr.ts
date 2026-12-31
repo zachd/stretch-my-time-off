@@ -51,7 +51,6 @@ const messages: Messages = {
     noHolidays: (place, year) => `${place ? `${place} : aucun` : 'Aucun'} jour férié répertorié en ${year}.`,
     weekendDays: 'Jours de week-end',
     weekendDaysHelp: 'Choisissez les jours où vous ne travaillez pas.',
-    hint: "Choisissez un jour ouvré pour l'ajouter comme jour de congé.",
     showEarlierMonths: 'Afficher les mois avant la date de début',
     hideEarlierMonths: 'Masquer les mois avant la date de début',
     notCounted: (holiday) => `${holiday} (non compté)`,

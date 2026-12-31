@@ -51,7 +51,6 @@ const messages: Messages = {
     noHolidays: (place, year) => `${place ? `${place}: geen` : 'Geen'} feestdagen bekend voor ${year}.`,
     weekendDays: 'Weekenddagen',
     weekendDaysHelp: 'Kies de dagen waarop je niet werkt.',
-    hint: 'Kies een werkdag om die als vrije dag toe te voegen.',
     showEarlierMonths: 'Maanden vóór je startdatum tonen',
     hideEarlierMonths: 'Maanden vóór je startdatum verbergen',
     notCounted: (holiday) => `${holiday} (telt niet mee)`,

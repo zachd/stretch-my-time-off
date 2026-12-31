@@ -51,7 +51,6 @@ const messages: Messages = {
     noHolidays: (place, year) => `${place ? `${place}の` : ''}${year}年の祝日データはありません。`,
     weekendDays: '週末の曜日',
     weekendDaysHelp: '仕事が休みの曜日を選んでください。',
-    hint: '平日を選ぶと、休暇として追加できます。',
     showEarlierMonths: '開始日より前の月を表示',
     hideEarlierMonths: '開始日より前の月を非表示',
     notCounted: (holiday) => `${holiday}（対象外）`,

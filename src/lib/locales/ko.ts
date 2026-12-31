@@ -51,7 +51,6 @@ const messages: Messages = {
     noHolidays: (place, year) => `${place ? `${place}의 ` : ''}${year}년 공휴일 정보가 없습니다.`,
     weekendDays: '주말 요일',
     weekendDaysHelp: '일하지 않는 요일을 선택하세요.',
-    hint: '평일을 선택하면 휴가로 추가됩니다.',
     showEarlierMonths: '시작일 이전 달 보기',
     hideEarlierMonths: '시작일 이전 달 숨기기',
     notCounted: (holiday) => `${holiday} (제외됨)`,

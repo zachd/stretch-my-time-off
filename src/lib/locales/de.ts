@@ -51,7 +51,6 @@ const messages: Messages = {
     noHolidays: (place, year) => `${place ? `${place}: keine` : 'Keine'} Feiertage für ${year} hinterlegt.`,
     weekendDays: 'Wochenendtage',
     weekendDaysHelp: 'Wähle die Tage, an denen du nicht arbeitest.',
-    hint: 'Wähle einen beliebigen Arbeitstag, um ihn als Urlaubstag hinzuzufügen.',
     showEarlierMonths: 'Monate vor dem Startdatum anzeigen',
     hideEarlierMonths: 'Monate vor dem Startdatum ausblenden',
     notCounted: (holiday) => `${holiday} (nicht berücksichtigt)`,

@@ -51,7 +51,6 @@ const messages: Messages = {
     noHolidays: (place, year) => `${place ? `${place}: nessuna` : 'Nessuna'} festività disponibile per il ${year}.`,
     weekendDays: 'Giorni del fine settimana',
     weekendDaysHelp: 'Scegli i giorni in cui non lavori.',
-    hint: 'Scegli un giorno lavorativo per aggiungerlo come giorno di ferie.',
     showEarlierMonths: 'Mostra i mesi prima della data di inizio',
     hideEarlierMonths: 'Nascondi i mesi prima della data di inizio',
     notCounted: (holiday) => `${holiday} (non conteggiata)`,

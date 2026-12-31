@@ -51,7 +51,6 @@ const messages: Messages = {
     noHolidays: (place, year) => `${place ? `${place} – brak` : 'Brak'} danych o świętach w ${year} r.`,
     weekendDays: 'Dni weekendu',
     weekendDaysHelp: 'Wybierz dni, w które nie pracujesz.',
-    hint: 'Wybierz dowolny dzień roboczy, aby dodać go jako dzień urlopu.',
     showEarlierMonths: 'Pokaż miesiące przed datą początkową',
     hideEarlierMonths: 'Ukryj miesiące przed datą początkową',
     notCounted: (holiday) => `${holiday} (nieuwzględnione)`,

@@ -799,8 +799,6 @@
             </section>
         {/if}
 
-        <p class="hint">{t.hint}</p>
-
         <div class="year" role="group" aria-label={t.year}>
             <button type="button" on:click={() => changeYear(-1)} aria-label={t.previousYear}>‹</button>
             <h2 aria-live="polite">{year ?? defaultYear}</h2>
@@ -1167,13 +1165,6 @@
 
     .key button + button {
         margin-left: -10px;
-    }
-
-    .hint {
-        color: var(--soft);
-        font-size: 14px;
-        text-align: center;
-        text-wrap: balance;
     }
 
     .settings {
