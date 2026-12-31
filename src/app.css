@@ -13,7 +13,13 @@
 	/* The three kinds of day */
 	--off: #5fd38a;
 	--holiday: #a48bff;
-	--weekend: #4b4b55;
+	--weekend: #3a3a43;
+	--on-weekend: #f3f3f5;
+	--on-holiday: #0b0b0d;
+
+	/* Days outside a break */
+	--plain: #a6a6b0;
+	--quiet: #777782;
 	--on-colour: #0b0b0d;
 
 	--gutter: clamp(16px, 2.5vw, 36px);
