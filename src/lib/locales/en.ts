@@ -45,9 +45,9 @@ const messages = {
     bookingTitle: (year: number): string => `Days off to book in ${year}`,
     dateRange: (first: string, last: string): string => `${first} to ${last}`,
 
-    lockedDays: 'Locked-in days',
-    lockedDaysHelp: 'Your other days off are planned around these.',
-    noLockedDays: 'None yet. Pick a working day in the calendar to add one.',
+    pickedDays: "Days you've picked",
+    pickedDaysHelp: 'Your other days off are planned around these.',
+    noPickedDays: 'None yet. Pick a working day in the calendar to add one.',
     remove: (date: string): string => `Remove ${date}`,
     publicHolidays: 'Public holidays',
     holidayCount: (place: string, year: number, total: number): string => `${place} has ${total} public holidays in ${year}.`,
@@ -55,16 +55,16 @@ const messages = {
     noHolidays: (place: string, year: number): string => `There are no public holidays listed for ${place || 'this country'} in ${year}.`,
     weekendDays: 'Weekend days',
     weekendDaysHelp: "Pick the days you don't work.",
-    hint: 'Pick any working day to lock it in as a day off.',
+    hint: 'Pick any working day to add it as a day off.',
     showEarlierMonths: 'Show months before your start date',
     hideEarlierMonths: 'Hide months before your start date',
 
     // Shown when pointing at a day
     notCounted: (holiday: string): string => `${holiday} (not counted)`,
-    fixedDay: 'Locked in. Tap to remove',
+    pickedDay: 'You picked this day off. Tap to remove',
     suggestedDay: 'Suggested day off',
-    suggestedDayTap: 'Suggested day off. Tap to lock in',
-    lockDay: 'Tap to lock in',
+    suggestedDayTap: 'Suggested day off. Tap to keep',
+    addDay: 'Tap to add a day off',
     beforeStart: 'Before your start date',
 
     setStartDate: 'Set your start date',

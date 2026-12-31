@@ -95,11 +95,11 @@
         } else if (isWeekend(new Date(year, month, day))) {
             return t.weekend;
         } else if (isFixedDayOff(day)) {
-            return t.fixedDay;
+            return t.pickedDay;
         } else if (isOptimizedDayOff(day)) {
             return canClick ? t.suggestedDayTap : t.suggestedDay;
         } else {
-            return canClick ? t.lockDay : t.beforeStart;
+            return canClick ? t.addDay : t.beforeStart;
         }
     }
 

@@ -773,9 +773,9 @@
 
         {#if showSettings}
             <section class="settings" aria-label={t.adjustPlan}>
-                <h2>{t.lockedDays}</h2>
+                <h2>{t.pickedDays}</h2>
                 {#if sortedFixedDaysOff.length > 0}
-                    <p>{t.lockedDaysHelp}</p>
+                    <p>{t.pickedDaysHelp}</p>
                     <div class="pills">
                         {#each sortedFixedDaysOff as fixedDay}
                             <button type="button" class="pill" on:click={() => toggleFixedDayOff(fixedDay)} aria-label={t.remove(formatLong(fixedDay, language))}>
@@ -784,7 +784,7 @@
                         {/each}
                     </div>
                 {:else}
-                    <p>{t.noLockedDays}</p>
+                    <p>{t.noPickedDays}</p>
                 {/if}
 
                 <h2>{t.publicHolidays}</h2>
