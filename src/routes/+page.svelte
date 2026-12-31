@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { assets } from '$app/paths';
     import { onMount } from 'svelte';
     import countries from 'i18n-iso-countries';
     import enLocale from 'i18n-iso-countries/langs/en.json';
@@ -40,7 +41,6 @@
     // Start date state
     let startDate: Date = new Date(new Date().getFullYear(), 0, 1);
     let datePicker: HTMLDialogElement;
-    let highlight: { startDate: Date; endDate: Date } | null = null;
     let datePickerValue: string = '';
 
     $: selectedCountryCode = Object.keys(countriesList).find(code => countriesList[code] === selectedCountry) || '';
@@ -356,12 +356,6 @@
         holiday: breakDays.filter(kind => kind === 'holiday').length,
         weekend: breakDays.filter(kind => kind === 'weekend').length
     };
-    // Each break with the kind of every day in it, for the list beside the calendar
-    $: breaks = consecutiveDaysOff.map(period => {
-        const kinds = getBreakDays([period], holidays, weekendDays);
-        return { ...period, kinds, uses: kinds.filter(kind => kind === 'off').length };
-    });
-    $: longestBreak = Math.max(1, ...breaks.map(b => b.totalDays));
     $: sortedCountries = Object.values(countriesList).sort((a, b) => a.localeCompare(b));
     $: sortedStates = Object.entries(statesList).sort((a, b) => a[1].localeCompare(b[1]));
     $: sortedFixedDaysOff = [...fixedDaysOff].sort((a, b) => a.getTime() - b.getTime());
@@ -501,11 +495,6 @@
         return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
     }
 
-    function showBreak(period: { startDate: Date; endDate: Date }) {
-        highlight = period;
-        document.getElementById(`month-${period.startDate.getMonth()}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-    }
-
     function changeDaysOff(change: number) {
         // Fixed days off are part of the total, so it can't go below them
         if (daysOff + change < fixedDaysOff.length) return;
@@ -629,102 +618,81 @@
 </script>
 
 <div class="app">
-    <aside>
+    <header>
+        <img class="logo" src="{assets}/favicon.png" alt="" width="512" height="512" />
         <h1>Stretch My Time Off</h1>
 
         <p class="result" aria-live="polite">
             {#if breakDays.length > 0}
-                Turn {daysOff} days off into <strong>{breakDays.length} days</strong>
+                Let's stretch your time off from {daysOff} days to <strong>{breakDays.length} days</strong>
             {:else if year && !selectedCountry}
-                Choose your country to start
+                Choose your country to start stretching
             {:else if year}
-                Add some days off to start
+                Add some days off to start stretching
             {:else}
                 &nbsp;
             {/if}
         </p>
 
-        <div class="fields" class:loading={!year}>
-            <label class="field">
-                <span>Country</span>
-                <select value={selectedCountry} on:change={handleCountryChange}>
+        <div class="sentence" class:loading={!year}>
+            <span class="phrase">
+                I live in
+                {#if sortedStates.length > 0}
+                    <span class="pick">
+                        {selectedState || 'any region'}
+                        <select value={selectedStateCode} on:change={handleStateChange} aria-label="State or region">
+                            <option value="">Any region</option>
+                            {#each sortedStates as [code, name]}
+                                <option value={code}>{name}</option>
+                            {/each}
+                        </select>
+                    </span>
+                    in
+                {/if}
+            </span>
+            <span class="pick">
+                {#if selectedCountryCode}<span aria-hidden="true">{getFlagEmoji(selectedCountryCode)}</span>{/if}
+                {selectedCountry || 'choose a country'}
+                <select value={selectedCountry} on:change={handleCountryChange} aria-label="Country">
                     <option value="" disabled>Choose a country</option>
                     {#each sortedCountries as name}
                         <option value={name}>{name}</option>
                     {/each}
                 </select>
-            </label>
-            {#if sortedStates.length > 0}
-                <label class="field">
-                    <span>Region</span>
-                    <select value={selectedStateCode} on:change={handleStateChange}>
-                        <option value="">Any region</option>
-                        {#each sortedStates as [code, name]}
-                            <option value={code}>{name}</option>
-                        {/each}
-                    </select>
-                </label>
-            {/if}
-            <div class="field">
-                <span>Days off</span>
-                <div class="stepper">
+            </span>
+            <span class="phrase">
+                and have
+                <span class="stepper">
                     <button type="button" on:click={() => changeDaysOff(-1)} disabled={daysOff <= fixedDaysOff.length} aria-label="One day off fewer">−</button>
                     <output aria-label="Days off">{daysOff}</output>
                     <button type="button" on:click={() => changeDaysOff(1)} aria-label="One more day off">+</button>
-                </div>
-            </div>
-            <div class="field">
-                <span>Year</span>
-                <div class="stepper">
+                </span>
+                days off
+            </span>
+            <span class="phrase">
+                from
+                <button type="button" class="pick" on:click={openDatePicker} aria-label="Start date: {formatStartDate(startDate)}">{formatStartDate(startDate)}</button>
+            </span>
+            <span class="phrase">
+                until the end of
+                <span class="stepper">
                     <button type="button" on:click={() => changeYear(-1)} aria-label="Previous year">‹</button>
                     <output aria-label="Year">{year ?? defaultYear}</output>
                     <button type="button" on:click={() => changeYear(1)} aria-label="Next year">›</button>
-                </div>
-            </div>
-            <div class="field">
-                <span>Starting from</span>
-                <button type="button" class="value" on:click={openDatePicker} aria-label="Start date: {formatStartDate(startDate)}">{formatStartDate(startDate)}</button>
-            </div>
-            {#if year && (year !== defaultYear || selectedCountry !== defaultCountry)}
-                <button type="button" class="link" on:click={resetToDefault}>
-                    {year !== defaultYear && selectedCountry !== defaultCountry
-                        ? 'Reset to current country and year'
-                        : year !== defaultYear
-                        ? 'Reset to current year'
-                        : 'Reset to current country'}
-                </button>
-            {/if}
+                </span>
+            </span>
         </div>
 
-        {#if breaks.length > 0}
-            <section class="breaks">
-                <h2>{breaks.length} {breaks.length === 1 ? 'break' : 'breaks'}</h2>
-                <ol>
-                    {#each breaks as item}
-                        <li>
-                            <button
-                                type="button"
-                                on:click={() => showBreak(item)}
-                                on:pointerenter={() => highlight = item}
-                                on:pointerleave={() => highlight = null}
-                                on:focus={() => highlight = item}
-                                on:blur={() => highlight = null}
-                            >
-                                <span>{formatShort(item.startDate)} – {formatShort(item.endDate)}</span>
-                                <span class="length">{item.totalDays} days</span>
-                                <span class="bar" aria-hidden="true">
-                                    {#each item.kinds as kind}
-                                        <i class={kind} style:width="{100 / longestBreak}%"></i>
-                                    {/each}
-                                </span>
-                                <span class="uses">{item.uses > 0 ? `uses ${item.uses}` : 'free'}</span>
-                            </button>
-                        </li>
-                    {/each}
-                </ol>
-            </section>
+        {#if year && (year !== defaultYear || selectedCountry !== defaultCountry)}
+            <button type="button" class="link" on:click={resetToDefault}>
+                {year !== defaultYear && selectedCountry !== defaultCountry
+                    ? 'Reset to current country and year'
+                    : year !== defaultYear
+                    ? 'Reset to current year'
+                    : 'Reset to current country'}
+            </button>
         {/if}
-    </aside>
+    </header>
 
     <main id="calendar">
         <div class="key">
@@ -807,7 +775,6 @@
                     {selectedCountryCode}
                     {weekendDays}
                     {fixedDaysOff}
-                    {highlight}
                     onDayClick={toggleFixedDayOff}
                 />
             {/each}
@@ -867,30 +834,23 @@
 </dialog>
 
 <style>
-    .app {
-        display: grid;
-        grid-template-columns: 320px minmax(0, 1fr);
-        max-width: 1560px;
+    header,
+    main {
+        max-width: 1320px;
         margin-inline: auto;
+        padding-inline: var(--gutter);
     }
 
-    aside {
-        position: sticky;
-        top: 0;
-        align-self: start;
-        max-height: 100vh;
-        overflow-y: auto;
-        scrollbar-width: thin;
-        scrollbar-color: var(--line) transparent;
-        padding: 28px 0 28px var(--gutter);
+    header {
+        padding-top: clamp(28px, 5vw, 60px);
+        text-align: center;
     }
 
     main {
         display: grid;
-        align-content: start;
-        justify-items: start;
+        justify-items: center;
         gap: 16px;
-        padding: 24px var(--gutter) 40px;
+        padding-block: clamp(28px, 4vw, 44px) 40px;
     }
 
     main > * {
@@ -903,9 +863,19 @@
         margin: 0;
     }
 
+    .logo {
+        display: block;
+        width: clamp(96px, 11vw, 136px);
+        height: auto;
+        margin: 0 auto 18px;
+    }
+
     h1 {
-        font-size: 15px;
-        font-weight: 600;
+        font-size: clamp(38px, 5.4vw, 64px);
+        font-weight: 650;
+        line-height: 1.05;
+        letter-spacing: -0.04em;
+        text-wrap: balance;
     }
 
     h2 {
@@ -914,89 +884,93 @@
     }
 
     .result {
-        margin: 22px 0 24px;
-        min-height: 2.1em;
-        font-size: 34px;
-        font-weight: 600;
-        line-height: 1.08;
-        letter-spacing: -0.035em;
+        margin-top: 14px;
+        font-size: clamp(17px, 1.8vw, 21px);
+        color: var(--soft);
         text-wrap: balance;
     }
 
     .result strong {
-        font-weight: inherit;
+        font-weight: 650;
         color: var(--off);
     }
 
-    .fields {
-        border-radius: 14px;
-        background: var(--panel);
+    .sentence,
+    .phrase {
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: center;
+        align-items: center;
+        gap: 10px;
+    }
+
+    .sentence {
+        max-width: 920px;
+        margin: clamp(24px, 3vw, 34px) auto 0;
+        font-size: clamp(17px, 1.7vw, 20px);
     }
 
     .loading {
         visibility: hidden;
     }
 
-    .field {
-        display: flex;
+    .pick,
+    .stepper {
+        position: relative;
+        display: inline-flex;
         align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        min-height: 50px;
-        padding: 3px 4px 3px 16px;
-        border-bottom: 1px solid var(--line);
+        min-height: 44px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--panel);
+        font-weight: 600;
     }
 
-    .field:last-child {
-        border-bottom: 0;
+    .pick {
+        gap: 9px;
+        padding: 0 14px;
     }
 
-    .field > span {
-        flex: none;
-        color: var(--soft);
+    .pick::after,
+    .key button::after {
+        content: '';
+        width: 6px;
+        height: 6px;
+        margin: -3px 0 0 2px;
+        border: solid var(--soft);
+        border-width: 0 1.6px 1.6px 0;
+        rotate: 45deg;
     }
 
-    .field select,
-    .value {
-        min-width: 0;
-        height: 44px;
-        padding: 0 12px;
-        border: 0;
-        border-radius: 10px;
-        background: none;
-        font-weight: 550;
-        text-align: right;
-        text-align-last: right;
-        text-overflow: ellipsis;
+    /* The select covers its label, so the label sets the width and the browser's own menu opens */
+    .pick select {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        opacity: 0;
+        font-size: 16px;
     }
 
-    .field select {
-        appearance: none;
-        padding-right: 30px;
-        background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' fill='none' stroke='%23a6a6b0' stroke-width='1.6'%3E%3Cpath d='m1 1 4 4 4-4'/%3E%3C/svg%3E") no-repeat right 12px center;
+    .pick:has(select:focus-visible) {
+        outline: 2px solid var(--text);
+        outline-offset: 2px;
     }
 
-    .field option {
+    option {
         background: var(--raised);
     }
 
-    .field select:hover,
-    .value:hover,
+    .pick:hover,
     .stepper button:hover:not(:disabled) {
-        background-color: var(--raised);
-    }
-
-    .stepper {
-        display: flex;
-        align-items: center;
+        background: var(--raised);
     }
 
     .stepper button {
-        width: 44px;
-        height: 44px;
+        width: 42px;
+        height: 42px;
         padding: 0;
         border: 0;
-        border-radius: 10px;
+        border-radius: 11px;
         background: none;
         font-size: 20px;
         line-height: 1;
@@ -1009,15 +983,13 @@
     }
 
     .stepper output {
-        min-width: 2.6em;
-        text-align: center;
-        font-weight: 600;
+        min-width: 1.7em;
         font-variant-numeric: tabular-nums;
     }
 
     .link {
-        width: 100%;
         min-height: 44px;
+        margin-top: 8px;
         border: 0;
         background: none;
         color: var(--soft);
@@ -1025,62 +997,10 @@
         text-underline-offset: 3px;
     }
 
-    .breaks {
-        margin-top: 26px;
-    }
-
-    ol,
     ul {
         list-style: none;
         margin: 0;
         padding: 0;
-    }
-
-    .breaks ol {
-        margin: 6px -10px 0;
-    }
-
-    .breaks button {
-        display: grid;
-        grid-template-columns: minmax(0, 1fr) 58px;
-        align-items: center;
-        gap: 3px 12px;
-        width: 100%;
-        padding: 4px 10px 5px;
-        border: 0;
-        border-radius: 10px;
-        background: none;
-        text-align: left;
-        font-variant-numeric: tabular-nums;
-    }
-
-    .breaks button:hover,
-    .breaks button:focus-visible {
-        background: var(--panel);
-    }
-
-    .length,
-    .uses {
-        text-align: right;
-    }
-
-    .length {
-        font-weight: 600;
-    }
-
-    .uses {
-        font-size: 13px;
-        line-height: 1.2;
-        color: var(--soft);
-    }
-
-    .bar {
-        display: flex;
-        height: 6px;
-    }
-
-    .bar i {
-        border-right: 1.5px solid var(--bg);
     }
 
     .off { background: var(--off); }
@@ -1116,16 +1036,6 @@
         background: var(--raised);
     }
 
-    .key button::after {
-        content: '';
-        width: 6px;
-        height: 6px;
-        margin: -3px 0 0 2px;
-        border: solid var(--soft);
-        border-width: 0 1.6px 1.6px 0;
-        rotate: 45deg;
-    }
-
     .key button[aria-expanded='true']::after {
         margin-top: 3px;
         rotate: 225deg;
@@ -1145,6 +1055,10 @@
     .pill[aria-pressed='true'] {
         border-color: transparent;
         background: var(--weekend);
+    }
+
+    .key {
+        justify-content: center;
     }
 
     .settings {
@@ -1288,40 +1202,12 @@
         font-weight: 600;
     }
 
-    @media (max-width: 1320px) {
+    @media (max-width: 1040px) {
         .months { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
 
-    @media (max-width: 1000px) {
-        .app { grid-template-columns: 290px minmax(0, 1fr); }
-        .months { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 26px; }
-    }
-
     @media (max-width: 760px) {
-        .app { display: block; }
-        aside { position: static; max-height: none; padding: 20px var(--gutter) 0; }
-        .result { margin: 16px 0 18px; min-height: 1.1em; }
-        main { padding-top: 26px; }
-        .months { gap: 26px 18px; }
-        .field select { font-size: 16px; }
-
-        /* The breaks become a row to swipe, so the calendar stays near the top */
-        .breaks { margin-top: 22px; }
-        .breaks ol {
-            display: flex;
-            gap: 8px;
-            margin: 8px calc(var(--gutter) * -1) 0;
-            padding-inline: var(--gutter);
-            overflow-x: auto;
-            scroll-padding-inline: var(--gutter);
-            scroll-snap-type: x proximity;
-            scrollbar-width: none;
-        }
-        .breaks li { flex: none; width: 214px; scroll-snap-align: start; }
-        .breaks button { padding: 10px 14px 12px; background: var(--panel); }
-        .breaks button:focus-visible { outline-offset: -2px; }
-        .bar i { border-color: var(--panel); }
-
+        .months { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 18px; }
         .key { gap: 6px; }
         .key button { gap: 7px; padding: 0 10px; font-size: 14px; }
         .key button::after { display: none; }
