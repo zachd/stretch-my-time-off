@@ -90,11 +90,11 @@
         } else if (isWeekend(new Date(year, month, day))) {
             return 'Weekend';
         } else if (isFixedDayOff(day)) {
-            return 'Your fixed day off. Tap to remove';
+            return 'Locked in. Tap to remove';
         } else if (isOptimizedDayOff(day)) {
-            return canClick ? 'Suggested day off. Tap to fix it' : 'Suggested day off';
+            return canClick ? 'Suggested day off. Tap to lock in' : 'Suggested day off';
         } else {
-            return canClick ? 'Tap to lock in this day off' : 'Before your start date';
+            return canClick ? 'Tap to lock in' : 'Before your start date';
         }
     }
 
