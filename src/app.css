@@ -29,6 +29,11 @@
 	box-sizing: border-box;
 }
 
+/* Keeps the page from shifting when the calendar loads and a scrollbar appears */
+html {
+	scrollbar-gutter: stable;
+}
+
 body {
 	margin: 0;
 	background: var(--bg);

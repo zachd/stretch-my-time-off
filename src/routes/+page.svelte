@@ -184,7 +184,7 @@
 
     async function fetchCountryCode() {
         try {
-            const response = await fetch('https://stretchmytimeoff.com/cdn-cgi/trace');
+            const response = await fetch('https://stretchmytimeoff.com/cdn-cgi/trace', { signal: AbortSignal.timeout(2000) });
             const text = await response.text();
             const countryCodeMatch = text.match(/loc=(\w+)/);
             const countryCode = countryCodeMatch ? countryCodeMatch[1] : '';
@@ -747,7 +747,7 @@
         {/if}
     </header>
 
-    <main id="calendar">
+    <main id="calendar" class:loading={!year}>
         <div class="key">
             <span><i class="off"></i>Day off</span>
             <span><i class="holiday"></i>Public holiday</span>
