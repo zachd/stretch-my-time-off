@@ -69,17 +69,26 @@
         );
     }
 
-    function getDayTooltip(day: number): string {
-        const date = new Date(year, month, day);
-        if (isWeekend(date)) {
+    function getDayTooltip(day: number, holiday: { name: string; hidden?: boolean } | undefined, canClick: boolean): string {
+        if (holiday) {
+            return holiday.hidden ? `${holiday.name} (not counted)` : holiday.name;
+        } else if (isWeekend(new Date(year, month, day))) {
             return 'Weekend';
         } else if (isFixedDayOff(day)) {
-            return 'Day off (fixed)';
+            return 'Your fixed day off. Tap to remove';
         } else if (isOptimizedDayOff(day)) {
-            return 'Day off (calculated)';
+            return canClick ? 'Suggested day off. Tap to fix it' : 'Suggested day off';
         } else {
-            return 'Tap to add fixed day off';
+            return canClick ? 'Tap to lock in this day off' : 'Before your start date';
         }
+    }
+
+    // Join up neighbouring days of a break, rounding only its ends and the ends of each week
+    function getBreakShape(day: number, column: number): string {
+        if (!isConsecutiveDayOff(day)) return '';
+        const starts = column === 0 || day === 1 || !isConsecutiveDayOff(day - 1);
+        const ends = column === 6 || day === daysInMonth || !isConsecutiveDayOff(day + 1);
+        return `in-break ${starts ? 'starts' : ''} ${ends ? 'ends' : ''}`;
     }
 
     function handleDayClick(day: number) {
@@ -87,20 +96,6 @@
         const holiday = getHoliday(day);
         if (isPastDate(day) || !onDayClick || isWeekend(date) || holiday) return;
         onDayClick(date);
-    }
-
-    function getDominantMonth(period: { startDate: Date; endDate: Date }): number {
-        const startMonth = period.startDate.getMonth();
-        const endMonth = period.endDate.getMonth();
-
-        if (startMonth === endMonth) {
-            return startMonth;
-        }
-
-        const startDays = getDaysInMonth(year, startMonth) - period.startDate.getDate() + 1;
-        const endDays = period.endDate.getDate();
-
-        return startDays > endDays ? startMonth : endMonth;
     }
 
     function isConsecutiveDayOff(day: number): boolean {
@@ -123,159 +118,180 @@
         return date < startDateInYear;
     }
 
+    // A break that spans two months is listed under the one with more of its days
+    function getDominantMonth(period: { startDate: Date; endDate: Date }): number {
+        const startMonth = period.startDate.getMonth();
+        const endMonth = period.endDate.getMonth();
+        if (startMonth === endMonth) return startMonth;
+
+        const startDays = getDaysInMonth(year, startMonth) - period.startDate.getDate() + 1;
+        return startDays > period.endDate.getDate() ? startMonth : endMonth;
+    }
+
     const dayInitials = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 
+    $: breaks = consecutiveDaysOff.filter(period => getDominantMonth(period) === month);
     $: orderedDayInitials = dayInitials.slice(firstDayOfWeek).concat(dayInitials.slice(0, firstDayOfWeek));
 </script>
 
-<div class="calendar {isActive ? '' : 'excluded-month'}">
-    <div class="month-name">{new Date(year, month).toLocaleString('default', { month: 'long' })}</div>
-    
-    {#each orderedDayInitials as dayInitial}
-        <div class="day-initial">{dayInitial}</div>
-    {/each}
+<section class="month" class:inactive={!isActive} class:empty={breaks.length === 0}>
+    <h3>
+        {new Date(year, month).toLocaleString('en-GB', { month: 'long' })}
+        {#if breaks.length > 0}<span>{breaks.map(period => period.totalDays).join(' + ')} days</span>{/if}
+    </h3>
 
-    {#each Array.from({ length: adjustedFirstDay }) as _}
-        <div class="day"></div>
-    {/each}
-    {#each Array.from({ length: daysInMonth }, (_, i) => i + 1) as day}
-        {@const holiday = getHoliday(day)}
-        {@const pastDate = isPastDate(day)}
-        {@const fixedDay = isFixedDayOff(day)}
-        {@const optimizedDay = isOptimizedDayOff(day)}
-        {@const dayDate = new Date(year, month, day)}
-        {@const isWeekendDay = isWeekend(dayDate)}
-        {@const tooltipText = holiday ? holiday.name : getDayTooltip(day)}
-        {@const canClick = onDayClick && !pastDate && !isWeekendDay && !holiday}
-        <div 
-            class="day {isWeekendDay ? 'weekend' : ''} {holiday ? 'holiday' : ''} {optimizedDay ? 'optimized' : ''} {fixedDay ? 'fixed' : ''} {isConsecutiveDayOff(day) ? 'consecutive-day' : ''} {pastDate ? 'past-date' : ''} {canClick ? 'clickable' : ''}"
-            on:click={() => handleDayClick(day)}
-            role={canClick ? 'button' : undefined}
-            tabindex={canClick ? 0 : undefined}
-        >
-            <span class={holiday?.hidden ? 'strikethrough' : ''}>{day}</span>
-            <Tooltip text={tooltipText} />
-        </div>
-    {/each}
-</div>
-
-<div class="consecutive-days-off">
-    <ul>
-        {#each consecutiveDaysOff.filter(period => getDominantMonth(period) === month) as period}
-            <li>
-                {period.startDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} to 
-                {period.endDate.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}: 
-                <strong>{period.totalDays} days</strong>
-            </li>
+    <div class="days">
+        {#each orderedDayInitials as dayInitial}
+            <span class="initial" aria-hidden="true">{dayInitial}</span>
         {/each}
-    </ul>
-</div>
+
+        {#each Array.from({ length: adjustedFirstDay }) as _}
+            <span></span>
+        {/each}
+        {#each Array.from({ length: daysInMonth }, (_, i) => i + 1) as day}
+            {@const column = (adjustedFirstDay + day - 1) % 7}
+            {@const date = new Date(year, month, day)}
+            {@const holiday = getHoliday(day)}
+            {@const past = isPastDate(day)}
+            {@const weekend = isWeekend(date)}
+            {@const fixed = isFixedDayOff(day)}
+            {@const off = fixed || isOptimizedDayOff(day)}
+            {@const canClick = !!onDayClick && !past && !weekend && !holiday}
+            {@const tooltip = getDayTooltip(day, holiday, canClick)}
+            {@const kind = holiday && !holiday.hidden ? 'holiday' : weekend ? 'weekend' : off ? 'off' : ''}
+            <svelte:element
+                this={canClick ? 'button' : 'span'}
+                type={canClick ? 'button' : undefined}
+                class="day {kind} {getBreakShape(day, column)}"
+                class:fixed
+                class:past
+                class:struck={past || holiday?.hidden}
+                aria-label={canClick ? `${date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}. ${tooltip}` : undefined}
+                aria-pressed={canClick ? fixed : undefined}
+                on:click={() => handleDayClick(day)}
+            >
+                <span class="number">{day}</span>
+                <Tooltip text={tooltip} align={column < 2 ? 'left' : column > 4 ? 'right' : 'center'} />
+            </svelte:element>
+        {/each}
+    </div>
+</section>
 
 <style>
-    .calendar {
-        display: grid;
-        grid-template-columns: repeat(7, 1fr);
-        gap: 1px;
-        box-sizing: border-box;
-        width: 100%;
-        height: auto;
-    }
-    .day-initial {
-        text-align: center;
-        font-weight: bold;
-        color: #c5c6c7;
-        font-size: 0.6em;
+    .month {
+        container-type: inline-size;
     }
 
-    .excluded-month .month-name {
-        color: #666;
-    }
-
-    .excluded-month .day-initial {
-        color: #666;
-    }
-    .day {
-        aspect-ratio: 1;
-        text-align: center;
-        font-size: 0.7em;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        color: #ddd;
-        background-color: #222;
-        position: relative;
-    }
-    .day:hover {
-        :global(.tooltip) {
-            opacity: 1;
-            pointer-events: auto;
-        }
-    }
-    .weekend {
-        background-color: #585858;
-    }
-    .optimized {
-        background-color: #4caf50;
-    }
-    .fixed {
-        background-color: #2e7d32;
-        border: 2px solid #66bb6a;
-    }
-    .holiday {
-        background-color: #3b1e6e;
-    }
-    .clickable {
-        cursor: pointer;
-    }
-    .clickable:hover {
-        opacity: 0.7;
-        transform: scale(1.05);
-        transition: transform 0.1s, opacity 0.1s;
-    }
-    .consecutive-day {
-        border: 1px solid rgba(255, 255, 255, 0.7);
-    }
-    .month-name {
-        grid-column: span 7;
-        text-align: center;
-        letter-spacing: 0.1em;
-        font-size: 1em;
-        text-transform: uppercase;
-        color: #c5c6c7;
-        margin-bottom: 5px;
-    }
-    .consecutive-days-off {
-        margin-top: 10px;
-        color: #fff;
-    }
-    .consecutive-days-off ul {
-        list-style: none;
-        padding: 0;
-        margin: 0;
-    }
-    .consecutive-days-off li {
-        font-size: 1em;
-    }
-
-    @media (max-width: 600px) {
-        .month-name {
-            font-size: 0.9em;
-        }
-        .consecutive-days-off li {
-            font-size: 0.8em;
-        }
-    }
-
-    .strikethrough {
-        text-decoration: line-through;
+    .inactive {
         opacity: 0.5;
     }
 
-    .past-date {
-        opacity: 0.4;
+    /* Months and days without a break step back, so the breaks carry the page */
+    .empty h3 {
+        color: var(--soft);
+        font-weight: 500;
     }
 
-    .past-date span {
-        text-decoration: line-through;
+    h3 {
+        margin: 0 0 8px;
+        display: flex;
+        justify-content: space-between;
+        padding: 0 4%;
+        font-size: 15px;
+        font-weight: 600;
+        line-height: 1.3;
     }
-</style> 
+
+    .days {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        row-gap: 3px;
+    }
+
+    .initial {
+        text-align: center;
+        font-size: 12px;
+        color: var(--soft);
+    }
+
+    .day {
+        position: relative;
+        display: grid;
+        place-items: center;
+        aspect-ratio: 1;
+        padding: 0;
+        border: 0;
+        background: none;
+        color: var(--plain);
+        font-size: clamp(12px, 5.6cqi, 14px);
+        line-height: 1;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .weekend {
+        color: var(--quiet);
+    }
+
+    .off,
+    .holiday {
+        border-radius: var(--round, 28%);
+        color: var(--on-colour);
+        font-weight: 650;
+    }
+
+    .off { background: var(--off); }
+    .holiday { background: var(--holiday); color: var(--on-holiday); }
+    .weekend.in-break { background: var(--weekend); color: var(--on-weekend); font-weight: 600; }
+
+    /* A break reads as one bar, rounded at its ends and where the week wraps */
+    .in-break { border-radius: 0; }
+    .starts { border-start-start-radius: var(--round, 28%); border-end-start-radius: var(--round, 28%); }
+    .ends { border-start-end-radius: var(--round, 28%); border-end-end-radius: var(--round, 28%); }
+
+    .fixed .number {
+        display: grid;
+        place-items: center;
+        width: 78%;
+        aspect-ratio: 1;
+        border: 1.5px solid var(--on-colour);
+        border-radius: 50%;
+    }
+
+    h3 span {
+        font-weight: 400;
+        color: var(--soft);
+    }
+
+    .struck .number { text-decoration: line-through; }
+    .past .number { opacity: 0.5; }
+
+    button.day:hover {
+        color: var(--text);
+        box-shadow: inset 0 0 0 1.5px var(--soft);
+        border-radius: var(--round, 28%);
+    }
+
+    button.day.off:hover {
+        color: var(--on-colour);
+        box-shadow: inset 0 0 0 1.5px var(--on-colour);
+        border-radius: 0;
+    }
+
+    button.day.off.starts:hover { border-start-start-radius: var(--round, 28%); border-end-start-radius: var(--round, 28%); }
+    button.day.off.ends:hover { border-start-end-radius: var(--round, 28%); border-end-end-radius: var(--round, 28%); }
+
+    button.day:focus-visible {
+        z-index: 1;
+        outline-offset: 1px;
+    }
+
+    .day:hover :global(.tooltip),
+    .day:focus-visible :global(.tooltip) {
+        display: block;
+    }
+
+    @media (min-width: 1040px) {
+        .day { --round: 7px; aspect-ratio: auto; height: var(--day-height); }
+        .fixed .number { width: auto; height: 80%; }
+    }
+</style>

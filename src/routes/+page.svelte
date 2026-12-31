@@ -1,8 +1,10 @@
 <script lang="ts">
+    import { assets } from '$app/paths';
     import { onMount } from 'svelte';
     import countries from 'i18n-iso-countries';
     import enLocale from 'i18n-iso-countries/langs/en.json';
     import CalendarMonth from '../lib/CalendarMonth.svelte';
+    import { getBreakDays } from '../lib/breakDays';
     import { getHolidaysForYear, optimizeDaysOff, calculateConsecutiveDaysOff } from '../lib/holidayUtils';
     import { ptoData } from '../lib/ptoData';
     import Holidays from 'date-holidays';
@@ -20,12 +22,9 @@
     let fixedDaysOff: Date[] = [];
     let showExcludedMonths: boolean = true;
     let visibleMonths: number[] = [];
-    let countriesInput: HTMLInputElement | null = null;
-    let statesInput: HTMLInputElement | null = null;
-    let showHowItWorks: boolean = false;
 
     // Default settings
-    let defaultYear: number = new Date().getFullYear();
+    let defaultYear: number = getDefaultYear();
     let defaultCountry: string = '';
     let defaultDaysOff: number = 0;
 
@@ -33,15 +32,14 @@
     let selectedStateCode: string = '';
     let statesList: Record<string, string> = {};
 
-    let showHolidaysList: boolean = false;
+    let showSettings: boolean = false;
+    let showPlan: boolean = false;
 
-    let showWeekendSettings: boolean = false;
-    let showFixedDaysOffList: boolean = false;
     let weekendDays: number[] = [];
 
     // Start date state
     let startDate: Date = new Date(new Date().getFullYear(), 0, 1);
-    let showDatePicker: boolean = false;
+    let datePicker: HTMLDialogElement;
     let datePickerValue: string = '';
 
     $: selectedCountryCode = Object.keys(countriesList).find(code => countriesList[code] === selectedCountry) || '';
@@ -75,7 +73,8 @@
         showExcludedMonths = !hasExcludedMonths();
     }
 
-    $: if (daysOff !== undefined && typeof window !== 'undefined') {
+    // The year is set once saved settings have loaded. Saving before then would overwrite them.
+    $: if (year && daysOff !== undefined && typeof window !== 'undefined') {
         localStorage.setItem('daysOff', daysOff.toString());
     }
 
@@ -89,21 +88,26 @@
     }
 
     function handleStateChange(event: Event) {
-        const target = event.target as HTMLInputElement;
-        const stateName = target.value;
-        selectedStateCode = Object.keys(statesList).find(code => statesList[code] === stateName) || '';
-        selectedState = stateName;
+        selectedStateCode = (event.target as HTMLSelectElement).value;
+        selectedState = statesList[selectedStateCode] || '';
         // Save state per country
         if (selectedCountryCode) {
             localStorage.setItem(`selectedState_${selectedCountryCode}`, selectedState);
             localStorage.setItem(`selectedStateCode_${selectedCountryCode}`, selectedStateCode);
         }
+        updateHolidays();
+    }
+
+    // In December there's nothing left of this year to plan
+    function getDefaultYear(): number {
+        const today = new Date();
+        return today.getFullYear() + (today.getMonth() === 11 ? 1 : 0);
     }
 
     onMount(() => {
 
         fetchCountryCode().then(() => {
-            defaultYear = new Date().getFullYear();
+            defaultYear = getDefaultYear();
             defaultCountry = selectedCountry;
             defaultDaysOff = ptoData[selectedCountryCode] || 0;
 
@@ -111,7 +115,8 @@
             const storedCountry = localStorage.getItem('selectedCountry');
             const storedDaysOff = localStorage.getItem('daysOff');
 
-            year = storedYear ? parseInt(storedYear, 10) : defaultYear;
+            // A year that's already over isn't worth reopening
+            year = storedYear ? Math.max(parseInt(storedYear, 10), defaultYear) : defaultYear;
             selectedCountry = storedCountry || defaultCountry;
             
             // Load state per country
@@ -184,11 +189,14 @@
         } catch (error) {
             console.error('Error fetching country code:', error);
         }
+        // Fall back to the region in the browser's language, such as IE in en-IE
+        if (!selectedCountry) {
+            selectedCountry = countriesList[new Intl.Locale(navigator.language).region || ''] || '';
+        }
     }
 
     function handleCountryChange(event: Event) {
-        const target = event.target as HTMLInputElement;
-        const fullValue = target.value;
+        const fullValue = (event.target as HTMLSelectElement).value;
         selectedCountry = fullValue;
         // Get the country code for the new country (selectedCountryCode will update reactively)
         const newCountryCode = Object.keys(countriesList).find(code => countriesList[code] === fullValue) || '';
@@ -278,6 +286,9 @@
     }
 
     function handleKeyDown(event: KeyboardEvent) {
+        // Leave arrow keys alone in form fields and the date picker
+        if ((event.target as HTMLElement).closest?.('input, select, dialog')) return;
+
         switch (event.key) {
             case 'ArrowRight':
                 event.preventDefault();
@@ -305,37 +316,11 @@
         }
     }
 
-    function adjustInputWidth(inputElement: HTMLInputElement | null, value: string) {
-        if (typeof window !== 'undefined' && inputElement) {
-            const tempSpan = document.createElement('span');
-            tempSpan.style.visibility = 'hidden';
-            tempSpan.style.position = 'absolute';
-            tempSpan.style.whiteSpace = 'nowrap';
-            tempSpan.textContent = value || inputElement.value || inputElement.placeholder;
-            document.body.appendChild(tempSpan);
-            inputElement.style.width = `${tempSpan.offsetWidth + 30}px`;
-            document.body.removeChild(tempSpan);
-        }
-    }
-
-    $: if (countriesInput) adjustInputWidth(countriesInput, selectedCountry);
-    $: if (statesInput) adjustInputWidth(statesInput, selectedState);
-
     function getFlagEmoji(countryCode: string) {
         if (!countryCode) return '';
         return countryCode
             .toUpperCase()
             .replace(/./g, char => String.fromCodePoint(127397 + char.charCodeAt(0)));
-    }
-
-    function toggleHowItWorks() {
-        showHowItWorks = !showHowItWorks;
-        if (showHowItWorks) {
-            const howItWorksElement = document.querySelector('.how-it-works');
-            if (howItWorksElement) {
-                howItWorksElement.scrollIntoView({ behavior: 'smooth' });
-            }
-        }
     }
 
     function toggleHolidayVisibility(holiday: { date: Date; name: string; hidden?: boolean }) {
@@ -370,6 +355,16 @@
         const options: Intl.DateTimeFormatOptions = { day: '2-digit', month: 'short', year: 'numeric' };
         return new Date(date).toLocaleDateString('en-GB', options);
     }
+
+    $: breakDays = getBreakDays(consecutiveDaysOff, holidays, weekendDays);
+    $: breakDayCounts = {
+        off: breakDays.filter(kind => kind === 'off').length,
+        holiday: breakDays.filter(kind => kind === 'holiday').length,
+        weekend: breakDays.filter(kind => kind === 'weekend').length
+    };
+    $: sortedCountries = Object.values(countriesList).sort((a, b) => a.localeCompare(b));
+    $: sortedStates = Object.entries(statesList).sort((a, b) => a[1].localeCompare(b[1]));
+    $: sortedFixedDaysOff = [...fixedDaysOff].sort((a, b) => a.getTime() - b.getTime());
 
     $: visibleHolidaysCount = holidays.filter(h => !h.hidden).length;
 
@@ -475,7 +470,7 @@
         const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
         const day = date.getDate();
         const suffix = getDaySuffix(day);
-        return `${monthNames[date.getMonth()]}&nbsp;${day}${suffix}`;
+        return `${monthNames[date.getMonth()]} ${day}${suffix}`;
     }
 
     // Get day suffix (st, nd, rd, th)
@@ -497,6 +492,54 @@
         // showExcludedMonths will be updated by reactive statement
     }
 
+    function openDatePicker() {
+        datePickerValue = formatDateForInput(startDate);
+        datePicker.showModal();
+    }
+
+    // The days to book, one line for each break
+    function getBookingText(): string {
+        const days = [...optimizedDaysOff, ...fixedDaysOff].sort((a, b) => a.getTime() - b.getTime());
+        const groups: Date[][] = [];
+        let lastBreak: unknown;
+        for (const day of days) {
+            const period = consecutiveDaysOff.find(({ startDate, endDate }) => day >= startDate && day <= endDate);
+            if (period && period === lastBreak) groups[groups.length - 1].push(day);
+            else groups.push([day]);
+            lastBreak = period;
+        }
+        const name = (day: Date) => day.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+        const lines = groups.map(group => `${name(group[0])}${group.length > 1 ? ` to ${name(group[group.length - 1])}` : ''} (${group.length} ${group.length === 1 ? 'day' : 'days'})`);
+        return `Days off to book in ${year}\n\n${lines.join('\n')}`;
+    }
+
+    let copyLabel = 'Copy dates to book';
+    async function copyDates() {
+        try {
+            await navigator.clipboard.writeText(getBookingText());
+            copyLabel = 'Copied';
+        } catch {
+            copyLabel = "Couldn't copy";
+        }
+        setTimeout(() => copyLabel = 'Copy dates to book', 2000);
+    }
+
+    function formatShort(date: Date): string {
+        return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+    }
+
+    function changeDaysOff(change: number) {
+        // Fixed days off are part of the total, so it can't go below them
+        if (daysOff + change < fixedDaysOff.length) return;
+        daysOff += change;
+        updateHolidays();
+    }
+
+    function changeYear(change: number) {
+        year += change;
+        updateHolidays();
+    }
+
     // Handle date picker input change (auto-save)
     function handleDatePickerChange() {
         if (datePickerValue) {
@@ -512,7 +555,7 @@
         const today = new Date();
         if (today.getFullYear() === year) {
             handleStartDateChange(new Date(today.getFullYear(), today.getMonth(), today.getDate()));
-            showDatePicker = false;
+            datePicker.close();
         }
     }
 
@@ -520,7 +563,7 @@
     function resetStartDateToJan1() {
         const jan1st = new Date(year, 0, 1);
         handleStartDateChange(jan1st);
-        showDatePicker = false;
+        datePicker.close();
     }
 
     // Check if today is in the current year
@@ -607,803 +650,719 @@
     }
 </script>
 
+<svelte:window on:keydown={event => event.key === 'Escape' && (showSettings = false)} />
+
+<div class="app">
+    <header>
+        <img class="logo" src="{assets}/favicon.png" alt="" width="512" height="512" />
+        <h1>Stretch My Time Off</h1>
+
+        <p class="result" aria-live="polite">
+            {#if breakDays.length > 0}
+                Let's stretch your time off from {daysOff} days to <strong>{breakDays.length} days</strong>
+            {:else if year && !selectedCountry}
+                Choose your country to start stretching
+            {:else if year}
+                Add some days off to start stretching
+            {:else}
+                &nbsp;
+            {/if}
+        </p>
+
+        <button type="button" class="summary" class:loading={!year} aria-expanded={showPlan} aria-controls="plan" on:click={() => showPlan = !showPlan}>
+            <span class="value">
+                {#if selectedCountryCode}<span aria-hidden="true">{getFlagEmoji(selectedCountryCode)}</span>{/if}
+                <span class="text">{selectedState || selectedCountry || 'Choose a country'}</span>
+                <span>· {daysOff} {daysOff === 1 ? 'day' : 'days'} · {year ?? defaultYear}</span>
+            </span>
+        </button>
+        <div id="plan" class="plan" class:open={showPlan} class:loading={!year}>
+            <div class="field pick">
+                <span class="name">Country</span>
+                <span class="value">
+                    {#if selectedCountryCode}<span aria-hidden="true">{getFlagEmoji(selectedCountryCode)}</span>{/if}
+                    <span class="text">{selectedCountry || 'Choose'}</span>
+                </span>
+                <select value={selectedCountry} on:change={handleCountryChange} aria-label="Country">
+                    <option value="" disabled>Choose a country</option>
+                    {#each sortedCountries as name}
+                        <option value={name}>{name}</option>
+                    {/each}
+                </select>
+            </div>
+            {#if sortedStates.length > 0}
+                <div class="field pick">
+                    <span class="name">Region</span>
+                    <span class="value"><span class="text">{selectedState || 'Any region'}</span></span>
+                    <select value={selectedStateCode} on:change={handleStateChange} aria-label="State or region">
+                        <option value="">Any region</option>
+                        {#each sortedStates as [code, name]}
+                            <option value={code}>{name}</option>
+                        {/each}
+                    </select>
+                </div>
+            {/if}
+            <div class="field stepper">
+                <span class="name">Days off</span>
+                <button type="button" on:click={() => changeDaysOff(-1)} disabled={daysOff <= fixedDaysOff.length} aria-label="One day off fewer">−</button>
+                <output aria-label="Days off">{daysOff}</output>
+                <button type="button" on:click={() => changeDaysOff(1)} aria-label="One more day off">+</button>
+            </div>
+            <div class="field stepper">
+                <span class="name">Year</span>
+                <button type="button" on:click={() => changeYear(-1)} aria-label="Previous year">‹</button>
+                <output aria-label="Year">{year ?? defaultYear}</output>
+                <button type="button" on:click={() => changeYear(1)} aria-label="Next year">›</button>
+            </div>
+            <button type="button" class="field pick" on:click={openDatePicker} aria-label="Start date: {formatStartDate(startDate)}">
+                <span class="name">Starting</span>
+                <span class="value">{formatStartDate(startDate)}</span>
+            </button>
+        </div>
+
+        {#if year && (year !== defaultYear || selectedCountry !== defaultCountry)}
+            <button type="button" class="link" on:click={resetToDefault}>
+                {year !== defaultYear && selectedCountry !== defaultCountry
+                    ? `Reset to current country and ${defaultYear}`
+                    : year !== defaultYear
+                    ? `Reset to ${defaultYear}`
+                    : 'Reset to current country'}
+            </button>
+        {/if}
+    </header>
+
+    <main id="calendar">
+        <div class="key">
+            <span><i class="off"></i>Day off</span>
+            <span><i class="holiday"></i>Public holiday</span>
+            <span><i class="weekend"></i>Weekend</span>
+            <button type="button" class="adjust" aria-expanded={showSettings} on:click={() => showSettings = !showSettings}>Adjust</button>
+            {#if breakDayCounts.off > 0}
+                <button type="button" class="copy" on:click={copyDates} aria-live="polite">{copyLabel}</button>
+            {/if}
+        </div>
+
+        {#if showSettings}
+            <section class="settings" aria-label="Adjust your plan">
+                <h2>Days you've locked in</h2>
+                {#if sortedFixedDaysOff.length > 0}
+                    <p>These stay put, and the rest of your days off are planned around them.</p>
+                    <div class="pills">
+                        {#each sortedFixedDaysOff as fixedDay}
+                            <button type="button" class="pill" on:click={() => toggleFixedDayOff(fixedDay)} aria-label="Remove {formatDate(fixedDay)}">
+                                {formatDate(fixedDay)} <span aria-hidden="true">×</span>
+                            </button>
+                        {/each}
+                    </div>
+                {:else}
+                    <p>None yet. Pick a working day in the calendar to lock it in as time off.</p>
+                {/if}
+
+                <h2>Public holidays</h2>
+                {#if holidays.length > 0}
+                    <p>
+                        {selectedState ? `${selectedState}, ` : ''}{selectedCountry} has {holidays.length} public holidays in {year}{visibleHolidaysCount < holidays.length ? `, and you're counting ${visibleHolidaysCount}` : ''}.
+                        Untick any you don't get off.
+                    </p>
+                    <ul class="holidays">
+                        {#each holidays as holiday}
+                            <li>
+                                <label>
+                                    <input type="checkbox" checked={!holiday.hidden} on:change={() => toggleHolidayVisibility(holiday)} />
+                                    <span class="date">{formatShort(holiday.date)}</span>
+                                    <span class:struck={holiday.hidden}>{holiday.name}</span>
+                                </label>
+                            </li>
+                        {/each}
+                    </ul>
+                {:else}
+                    <p>There are no public holidays listed for {selectedCountry || 'this country'} in {year}.</p>
+                {/if}
+
+                <h2>Weekend days</h2>
+                <p>Choose the days you never work.</p>
+                <div class="pills">
+                    {#each getOrderedDays() as { name, index }}
+                        <button type="button" class="pill" aria-pressed={weekendDays.includes(index)} on:click={() => toggleWeekendDay(index)}>{name}</button>
+                    {/each}
+                </div>
+            </section>
+        {/if}
+
+        {#if breakDayCounts.off > 0 && fixedDaysOff.length === 0}
+            <p class="hint">Need a certain day off? Pick it in the calendar to lock it in, and the rest is planned around it.</p>
+        {/if}
+
+        <div class="months">
+            {#each visibleMonths as month}
+                <CalendarMonth
+                    {year}
+                    {month}
+                    {holidays}
+                    {startDate}
+                    isActive={isMonthActive(month)}
+                    {optimizedDaysOff}
+                    {consecutiveDaysOff}
+                    {selectedCountryCode}
+                    {weekendDays}
+                    {fixedDaysOff}
+                    onDayClick={toggleFixedDayOff}
+                />
+            {/each}
+        </div>
+
+        {#if year && hasExcludedMonths()}
+            <button type="button" class="pill" on:click={() => showExcludedMonths = !showExcludedMonths}>
+                {showExcludedMonths ? 'Hide' : 'Show'} months before your start date
+            </button>
+        {/if}
+
+        <footer>
+            <a class="coffee" href="https://buymeacoffee.com/zach.d" target="_blank" rel="noopener noreferrer"><span aria-hidden="true">☕</span> Buy me a coffee</a>
+            <p>
+                Made by <a href="https://zach.ie" target="_blank" rel="noopener">Zach</a>
+                <a href={selectedCountryCode ? `https://github.com/commenthol/date-holidays/blob/master/data/countries/${selectedCountryCode}.yaml` : 'https://github.com/commenthol/date-holidays'} target="_blank" rel="noopener noreferrer">Holiday data</a>
+                <a href="https://github.com/zachd/stretch-my-time-off" target="_blank" rel="noopener noreferrer">GitHub</a>
+            </p>
+        </footer>
+    </main>
+</div>
+
+<dialog bind:this={datePicker} aria-labelledby="date-picker-title" on:click|self={() => datePicker.close()}>
+    <div class="picker">
+        <h2 id="date-picker-title">Set your start date</h2>
+        <p>Days before this in {year} are left out of the plan.</p>
+        <input
+            type="date"
+            aria-label="Start date"
+            bind:value={datePickerValue}
+            on:change={handleDatePickerChange}
+            min="{year}-01-01"
+            max="{year}-12-31"
+        />
+        <div class="pills">
+            {#if isTodayInYear()}
+                <button type="button" class="pill" on:click={setStartDateToToday}>Set to today</button>
+            {/if}
+            {#if year && !isStartDateJan1st()}
+                <button type="button" class="pill" on:click={resetStartDateToJan1}>Reset to Jan 1st</button>
+            {/if}
+        </div>
+        <button type="button" class="done" on:click={() => datePicker.close()}>Done</button>
+    </div>
+</dialog>
+
 <style>
-    .header {
-        max-width: 800px;
-        margin: 20px auto;
-        padding: 0 30px;
+    header,
+    main {
+        max-width: 1320px;
+        margin-inline: auto;
+        padding-inline: var(--gutter);
+    }
+
+    header {
+        padding-top: clamp(20px, 2.4vw, 32px);
         text-align: center;
     }
 
-    .header h2 {
-        font-size: 2.3rem;
+    main {
+        display: grid;
+        justify-items: center;
+        gap: 12px;
+        padding-block: 20px 40px;
+    }
+
+    main > * {
+        max-width: 100%;
+    }
+
+    h1,
+    h2,
+    p {
         margin: 0;
     }
 
-    .content-box {
-        max-width: 1200px;
-        margin: 20px auto;
-        padding: 15px;
-        background-color: #111;
-        border-radius: 8px;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-        overflow: hidden;
+    .logo {
+        display: block;
+        width: clamp(96px, 8.4vw, 120px);
+        height: auto;
+        margin: 0 auto 12px;
     }
 
-    .content-box p {
-        text-align: center;
-        line-height: 3;
+    h1 {
+        font-size: clamp(36px, 4.2vw, 56px);
+        font-weight: 650;
+        line-height: 1.05;
+        letter-spacing: -0.04em;
+        text-wrap: balance;
     }
 
-    input {
-        margin: 0 5px;
-        font-size: 1em;
-        padding: 8px;
-        background-color: transparent;
-        border: 1px solid #555;
-        border-radius: 5px;
-        color: #fff;
-        transition: background-color 0.3s, color 0.3s;
-        width: auto;
+    h2 {
+        font-size: 15px;
+        font-weight: 600;
     }
 
-    input:hover {
-        background-color: rgba(255, 255, 255, 0.1);
+    .result {
+        margin-top: 10px;
+        font-size: clamp(21px, 2vw, 27px);
+        line-height: 1.3;
+        letter-spacing: -0.015em;
+        text-wrap: balance;
     }
 
-    input:focus {
-        outline: 2px solid #61dafb;
+    .result strong {
+        font-weight: 650;
+        color: var(--off);
     }
 
-    .calendar-grid {
-        display: grid;
-        grid-template-columns: repeat(3, 1fr);
-        gap: 20px;
-        justify-items: center;
-        padding: 20px;
-    }
-
-    @media (max-width: 1024px) {
-        .calendar-grid {
-            grid-template-columns: repeat(2, 1fr);
-            gap: 10px;
-            padding: 10px;
-        }
-    }
-
-    @media (max-width: 600px) {
-        .calendar-grid {
-            grid-template-columns: repeat(2, 1fr);
-            gap: 5px;
-            padding: 5px;
-        }
-    }
-
-    .toggle-excluded-months-container {
-        text-align: center;
-        margin: 20px 0;
-    }
-
-    .toggle-excluded-months {
-        padding: 8px 16px;
-        background-color: #333;
-        border: 1px solid #555;
-        border-radius: 5px;
-        color: #fff;
-        cursor: pointer;
-        font-size: 0.9em;
-        transition: background-color 0.3s;
-        width: auto;
-        display: inline-block;
-        white-space: nowrap;
-    }
-
-    .toggle-excluded-months:hover {
-        background-color: #444;
-    }
-
-    .calendar-container {
-        width: 100%;
-        max-width: 300px;
-        background-color: #111;
-        color: #fff;
-        border-radius: 5px;
-        padding: 10px;
-        box-sizing: border-box;
-        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
-        overflow: visible;
+    /* One bar with a field for each choice. On phones the fields stack into rows */
+    .plan {
         display: flex;
-        flex-direction: column;
-    }
-
-    .calendar-key {
-        display: flex;
-        justify-content: center;
-        gap: 20px;
-        padding: 5px;
-        margin-bottom: 10px;
-    }
-
-    .key-item {
-        display: flex;
-        align-items: center;
-        gap: 5px;
-    }
-
-    .key-label {
-        display: flex;
-        align-items: center;
-        gap: 5px;
-    }
-
-    .color-box {
-        width: 15px;
-        height: 15px;
-        min-width: 15px;
-        border-radius: 3px;
-    }
-
-    .color-box.weekend {
-        background-color: #585858;
-    }
-
-    .color-box.optimized {
-        background-color: #4caf50;
-    }
-
-    .color-box.holiday {
-        background-color: #3b1e6e;
-    }
-
-    footer {
-        text-align: center;
-        padding: 10px;
-        color: #c5c6c7;
-        font-size: 0.8em;
-    }
-
-    a {
-        color: #66fcf1;
-        text-decoration: none;
-    }
-
-    a:hover {
-        color: #fff;
-        text-decoration: none;
-    }
-
-    .arrow-controls {
-        display: inline-flex;
-        align-items: center;
-    }
-
-    button {
-        background-color: #333;
-        border-left: 4px solid #111;
-        border-top: 4px solid #111;
-        border-right: 4px solid #555;
-        border-bottom: 4px solid #555;
-        color: #fff;
-        font-size: 0.8em;
-        cursor: pointer;
-        padding: 3px;
-        margin: 0 3px;
-        border-radius: 4px;
-        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
-        transition: transform 0.1s;
-        display: inline-flex;
-        align-items: center;
-        justify-content: center;
-        width: 30px;
-        height: 30px;
-        font-weight: bold;
-    }
-
-    button:hover {
-        background-color: #444;
-    }
-
-    button:active {
-        transform: translateY(2px);
-        box-shadow: none;
-    }
-
-    button:focus {
-        outline: none;
-    }
-
-    .bold {
-        font-weight: bold;
-        font-size: 1em;
-        margin: 0 5px;
-    }
-
-    .flag {
-        font-size: 1.5em;
-    }
-
-    .how-it-works {
-        margin: 20px auto;
-        padding: 25px;
-        background-color: #111;
-        color: #fff;
-        border-radius: 8px;
-        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-        transition: max-height 0.3s ease;
-        overflow: hidden;
-    }
-
-    .how-it-works p {
+        width: fit-content;
+        max-width: 100%;
+        margin: 20px auto 0;
+        border-radius: 18px;
+        background: var(--panel);
         text-align: left;
     }
 
-    .how-it-works h3 {
-        margin-top: 0;
+    .loading {
+        visibility: hidden;
     }
 
-    .toggle-text {
-        color: #fff;
-        cursor: pointer;
-        margin: 20px auto;
-        display: block;
-        text-align: center;
-        font-size: 1em;
-        transition: color 0.3s;
-        display: block;
-        width: auto;
-        background: none;
-        border: none;
-        padding: 0;
-    }
-
-    .toggle-text:hover {
-        color: #61dafb;
-        background: none;
-        border: none;
-        padding: 0;
-    }
-
-    .toggle-text:focus {
-        outline: none;
-    }
-
-    .reset-link {
-        display: block;
-        margin-top: 10px;
-        text-align: center;
-        font-size: 0.8em;
-    }
-
-    .color-box.holiday {
-        background-color: #3b1e6e;
-        display: inline-block;
-        width: 15px;
-        height: 15px;
-        margin-right: 5px;
-        border-radius: 3px;
-    }
-
-    .content-box ul {
-        list-style-type: none;
-        padding: 0;
-    }
-
-    .content-box li {
-        display: flex;
-        align-items: center;
-    }
-
-    .content-box button {
-        background-color: #444;
-        border: none;
-        color: #fff;
-        padding: 5px 10px;
-        cursor: pointer;
-        border-radius: 5px;
-    }
-
-    .content-box button:hover {
-        background-color: #555;
-    }
-
-    .strikethrough {
-        text-decoration: line-through;
-    }
-
-    .edit-link {
-        cursor: pointer;
-        font-size: 0.8em;
-        text-decoration: none;
-    }
-
-    .edit-link:hover {
-        color: #fff;
-    }
-
-    .holidays-list {
-        margin: 10px;
-        padding: 15px;
-        background-color: #222;
-        border-radius: 5px;
-    }
-
-    .holidays-list ul {
-        list-style-type: none;
-        padding: 0;
-    }
-
-    .holidays-list li {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        padding: 8px;
-        border-radius: 4px;
-        gap: 5px;
-    }
-
-    .holidays-list li:hover {
-        background-color: #333;
-    }
-
-    .holidays-list span {
-        flex: 1;
-    }
-
-    .holidays-list button {
-        margin-left: 10px;
-        background-color: #444;
-        border: none;
-        color: #fff;
-        padding: 5px 25px;
-        cursor: pointer;
-        border-radius: 5px;
-        min-width: 100px;
-    }
-
-    .holidays-list button:hover {
-        background-color: #555;
-    }
-
-    .settings-section {
-        margin-bottom: 20px;
-    }
-
-    .settings-section:last-child {
-        margin-bottom: 0;
-    }
-
-    .settings-section h3 {
-        margin-top: 0;
-        margin-bottom: 15px;
-        color: #fff;
-    }
-
-    .start-date-link {
-        text-decoration: underline;
-        text-decoration-style: dotted;
-        cursor: pointer;
-        color: inherit;
-    }
-
-    .start-date-link:hover {
-        text-decoration-style: solid;
-    }
-
-    .date-picker-overlay {
-        position: fixed;
-        top: 0;
-        left: 0;
-        width: 100%;
-        height: 100%;
-        background-color: rgba(0, 0, 0, 0.7);
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        z-index: 1000;
-    }
-
-    .date-picker-modal {
-        background-color: #222;
-        border-radius: 10px;
-        padding: 25px;
-        max-width: min(400px, calc(100vw - 40px));
-        width: 100%;
-        box-sizing: border-box;
+    .field {
         position: relative;
-        color: #fff;
+        display: grid;
+        align-content: center;
+        min-width: 0;
+        padding: 10px 24px;
+        border: 0;
+        border-radius: 18px;
+        background: none;
+        color: var(--text);
+        font-size: 17px;
+        font-weight: 600;
+        text-align: left;
     }
 
-    .date-picker-close {
+    .field + .field::before {
+        content: '';
         position: absolute;
-        top: 10px;
-        right: 10px;
-        background: transparent;
-        border: none;
-        color: #fff;
-        font-size: 24px;
-        cursor: pointer;
-        width: 30px;
-        height: 30px;
+        inset: 16px auto 16px 0;
+        width: 1px;
+        background: var(--line);
+    }
+
+    .name {
+        color: var(--soft);
+        font-size: 13px;
+        font-weight: 500;
+    }
+
+    .value {
         display: flex;
         align-items: center;
-        justify-content: center;
+        gap: 8px;
+        min-width: 0;
+        min-height: 32px;
+        white-space: nowrap;
+    }
+
+    .text {
+        overflow: hidden;
+        max-width: 200px;
+        text-overflow: ellipsis;
+    }
+
+    .summary {
+        display: none;
+    }
+
+    .value::after,
+    .adjust::after {
+        content: '';
+        flex: none;
+        width: 6px;
+        height: 6px;
+        margin: -4px 3px 0 2px;
+        border: solid var(--soft);
+        border-width: 0 1.6px 1.6px 0;
+        rotate: 45deg;
+    }
+
+    .pick:hover {
+        background: var(--raised);
+    }
+
+    .pick:hover::before,
+    .pick:hover + .field::before {
+        opacity: 0;
+    }
+
+    /* The select covers its field, so the whole field opens the browser's own menu */
+    .pick select {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        opacity: 0;
+        font-size: 16px;
+        cursor: pointer;
+    }
+
+    .pick:has(select:focus-visible) {
+        outline: 2px solid var(--text);
+        outline-offset: -2px;
+    }
+
+    option {
+        background: var(--panel);
+        color: var(--text);
+    }
+
+    .stepper {
+        grid-template-columns: auto minmax(2.6em, auto) auto;
+        align-items: center;
+    }
+
+    .stepper .name {
+        grid-column: 1 / -1;
+    }
+
+    .stepper button {
+        display: grid;
+        place-items: center;
+        width: 32px;
+        height: 32px;
         padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: var(--raised);
+        font-size: 18px;
         line-height: 1;
     }
 
-    .date-picker-close:hover,
-    .date-picker-close:active,
-    .date-picker-close:focus {
-        background: transparent;
-        color: #ccc;
+    .stepper button:hover:not(:disabled) {
+        background: var(--line);
     }
 
-    .date-picker-modal h3 {
-        margin: 0 0 10px 0;
-        padding: 0;
+    .stepper button:disabled {
+        opacity: 0.35;
+        cursor: default;
+    }
+
+    .stepper output {
+        padding-inline: 8px;
         text-align: center;
-        font-size: 1.5em;
+        font-variant-numeric: tabular-nums;
     }
 
-    .date-picker-modal p {
-        margin: 0 0 20px 0;
-        padding: 0;
-        text-align: center;
-        color: #ccc;
+    .link {
+        min-height: 44px;
+        margin-top: 8px;
+        border: 0;
+        background: none;
+        color: var(--soft);
+        text-decoration: underline;
+        text-underline-offset: 3px;
     }
 
-    .date-picker-controls {
-        margin: 0 0 20px 0;
-        padding: 0;
-        width: 100%;
-    }
-
-    .date-input {
-        width: 100%;
-        padding: 10px;
-        font-size: 1em;
-        background-color: #222;
-        border: 1px solid #555;
-        border-radius: 5px;
-        color: #fff;
-        box-sizing: border-box;
-        text-align: center;
+    ul {
+        list-style: none;
         margin: 0;
-        display: block;
+        padding: 0;
     }
 
-    .date-input:focus {
-        outline: 2px solid #61dafb;
-        border-color: #61dafb;
-    }
+    .off { background: var(--off); }
+    .holiday { background: var(--holiday); }
+    .weekend { background: var(--weekend); }
 
-    /* Make calendar icon white */
-    .date-input::-webkit-calendar-picker-indicator {
-        filter: invert(1);
-        cursor: pointer;
-    }
-
-    .date-input::-webkit-inner-spin-button,
-    .date-input::-webkit-clear-button {
-        filter: invert(1);
-    }
-
-    .date-picker-buttons {
+    .key,
+    .pills {
         display: flex;
-        gap: 10px;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .key button,
+    .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 44px;
+        padding: 0 10px;
+        border: 0;
+        border-radius: 10px;
+        background: none;
+        font-weight: 500;
+    }
+
+    .pill {
+        padding: 0 14px;
+        background: var(--raised);
+    }
+
+    .key > span {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        color: var(--soft);
+    }
+
+    .key button:hover {
+        background: var(--line);
+    }
+
+    .adjust[aria-expanded='true']::after,
+    .summary[aria-expanded='true'] .value::after {
+        margin-top: 3px;
+        rotate: 225deg;
+    }
+
+    .key i {
+        width: 12px;
+        height: 12px;
+        border-radius: 4px;
+    }
+
+    .pill[aria-pressed='true'] {
+        border-color: transparent;
+        background: var(--text);
+        color: var(--bg);
+    }
+
+    .key {
+        align-items: center;
         justify-content: center;
-        margin: 0 0 15px 0;
+        column-gap: 20px;
+    }
+
+    .key button {
+        padding: 0 16px;
+        background: var(--raised);
+    }
+
+    .key button + button {
+        margin-left: -10px;
+    }
+
+    .hint {
+        color: var(--soft);
+        font-size: 14px;
+        text-align: center;
+        text-wrap: balance;
+    }
+
+    .settings {
         width: 100%;
-        box-sizing: border-box;
-    }
-
-    .date-picker-button,
-    .date-picker-save {
-        margin: 0;
-        border: none;
-        border-radius: 5px;
-        cursor: pointer;
-        transition: background-color 0.3s;
-        box-sizing: border-box;
-    }
-
-    .date-picker-button {
-        flex: 1;
-        min-width: 0;
         padding: 20px;
-        background-color: #444;
-        color: #fff;
-        font-size: 0.9em;
+        border-radius: 14px;
+        background: var(--panel);
     }
 
-    .date-picker-button:hover {
-        background-color: #555;
+    .settings p {
+        max-width: 65ch;
+        margin: 4px 0 14px;
+        color: var(--soft);
     }
 
-    .date-picker-save {
-        width: 100%;
+    .settings h2:not(:first-child) {
+        margin-top: 24px;
+    }
+
+    .settings p:last-child {
+        margin-bottom: 0;
+    }
+
+    .holidays {
+        columns: 280px;
+        column-gap: 32px;
+    }
+
+    .holidays label {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        min-height: 36px;
+        break-inside: avoid;
+        cursor: pointer;
+    }
+
+    .holidays input {
+        flex: none;
+        width: 18px;
+        height: 18px;
         margin: 0;
-        font-size: 1.1em;
-        font-weight: bold;
-        background-color: #61dafb;
-        color: #000;
+        accent-color: var(--holiday);
     }
 
-    .date-picker-save:hover {
-        background-color: #4fa8c5;
+    .date {
+        flex: none;
+        width: 3.4em;
+        color: var(--soft);
+        font-variant-numeric: tabular-nums;
+    }
+
+    .struck {
+        text-decoration: line-through;
+        color: var(--soft);
+    }
+
+    .months {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 28px 44px;
+        width: 100%;
+        margin-top: 12px;
+    }
+
+    footer {
+        margin-top: 20px;
+        font-size: 14px;
+        color: var(--soft);
+    }
+
+    footer {
+        display: grid;
+        justify-items: center;
+        gap: 14px;
+    }
+
+    footer a {
+        color: inherit;
+        text-decoration: none;
+    }
+
+    footer a:hover {
+        color: var(--text);
+    }
+
+    footer .coffee {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 44px;
+        padding: 0 18px;
+        border-radius: 22px;
+        background: var(--raised);
+        color: var(--text);
+        font-size: 15px;
+        font-weight: 600;
+    }
+
+    footer .coffee:hover {
+        background: var(--line);
+    }
+
+    footer a + a::before {
+        content: '·';
+        margin: 0 7px 0 4px;
+        color: var(--soft);
+    }
+
+    dialog {
+        width: min(380px, calc(100vw - 32px));
+        padding: 0;
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        background: var(--panel);
+        color: var(--text);
+    }
+
+    dialog::backdrop {
+        background: #000000b3;
+    }
+
+    .picker {
+        padding: 24px;
+    }
+
+    .picker h2 {
+        font-size: 18px;
+    }
+
+    .picker p {
+        margin: 4px 0 16px;
+        color: var(--soft);
+    }
+
+    .picker input {
+        width: 100%;
+        min-height: 48px;
+        margin-bottom: 12px;
+        padding: 0 14px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--bg);
+        font-size: 16px;
+    }
+
+    .done {
+        width: 100%;
+        min-height: 48px;
+        margin-top: 16px;
+        border: 0;
+        border-radius: 12px;
+        background: var(--text);
+        color: var(--bg);
+        font-weight: 600;
+    }
+
+    @media (max-width: 1039px) {
+        .months { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .field { padding-inline: 14px; }
+        .stepper { flex: none; }
+    }
+
+    /* On a computer the year sits in three rows of four, with days a little flatter than square */
+    @media (min-width: 1040px) {
+        header { padding-top: clamp(18px, 2.4vh, 40px); }
+        .logo { width: clamp(88px, 11vh, 140px); margin-bottom: 10px; }
+        h1 { font-size: clamp(42px, 5.6vh, 60px); }
+        .result { margin-top: 8px; font-size: clamp(21px, 2.7vh, 28px); }
+        .link { position: absolute; top: 12px; right: var(--gutter); margin: 0; }
+        main { position: relative; padding-block: 12px 0; }
+        .months {
+            --day-height: clamp(25px, 3vh, 36px);
+            gap: 24px clamp(36px, 4vw, 60px);
+            margin-top: 8px;
+        }
+        footer { margin-top: 12px; padding-bottom: 20px; }
+        .settings {
+            position: absolute;
+            z-index: 20;
+            top: 64px;
+            width: min(640px, 100%);
+            max-height: 60vh;
+            overflow-y: auto;
+            border: 1px solid var(--line);
+            box-shadow: 0 16px 48px #000a;
+        }
+    }
+
+    @media (max-width: 760px) {
+        .summary {
+            display: inline-flex;
+            max-width: 100%;
+            min-height: 48px;
+            margin-top: 16px;
+            padding: 0 18px;
+            align-items: center;
+            border: 0;
+            border-radius: 24px;
+            background: var(--raised);
+            font-size: 16px;
+            font-weight: 600;
+        }
+        .plan { display: none; width: 100%; margin-top: 10px; padding-block: 4px; }
+        .plan.open { display: block; }
+        .field { display: flex; align-items: center; width: 100%; min-height: 56px; padding: 6px 16px; }
+        .field + .field::before { inset: 0 16px auto; width: auto; height: 1px; }
+        .name { flex: none; margin-right: auto; padding-right: 16px; font-size: 16px; }
+        .stepper button { width: 40px; height: 40px; }
+        .stepper output { min-width: 3.4em; }
+        .months { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 18px; }
+        .key { gap: 10px 14px; font-size: 14px; }
+        .key button { font-size: 15px; }
+        .key button + button { margin-left: -4px; }
     }
 </style>
-
-<main>
-    <div class="header">
-        <h2>🌴 Stretch&nbsp;My Time&nbsp;Off</h2>
-        <p>
-            In 
-            <strong>
-                {getFlagEmoji(selectedCountryCode)}
-                {#if selectedState}
-                    {selectedState}, 
-                {/if}
-                {selectedCountry}
-            </strong>, there are <strong>{holidays.length}</strong> public holidays{#if visibleHolidaysCount < holidays.length}&nbsp;(<strong>{visibleHolidaysCount} selected</strong>){/if} in&nbsp;<strong>{year}</strong>. 
-        </p>
-        <p>
-            Let's stretch your time off from <strong>{daysOff}&nbsp;days</strong> to <strong>{consecutiveDaysOff.reduce((total, group) => total + group.totalDays, 0)}&nbsp;days</strong> (<a href="#how-it-works" on:click={toggleHowItWorks}>how?</a>)
-        </p>
-    </div>
-
-    <div class="content-box">
-        <p>
-            I live in 
-            <span class="flag" style="vertical-align: middle;">{getFlagEmoji(selectedCountryCode)}</span>
-            {#if Object.keys(statesList).length > 0}
-                <input bind:this={statesInput} list="states" class="editable-input bold" bind:value={selectedState} 
-                    on:input={(e) => handleStateChange(e)} 
-                    on:focus={(e) => { (e.target as HTMLInputElement).value = ''; }} 
-                    placeholder="State" 
-                    aria-label="State" />
-                <datalist id="states">
-                    {#each Object.entries(statesList) as [code, name]}
-                        <option value={name}>{name}</option>
-                    {/each}
-                </datalist>
-                in
-            {/if}
-            <input bind:this={countriesInput} list="countries" class="editable-input bold" bind:value={selectedCountry} 
-                on:input={(e) => handleCountryChange(e)} 
-                on:focus={(e) => { (e.target as HTMLInputElement).value = ''; }} 
-                placeholder="Country" 
-                aria-label="Select country" />
-            and have 
-            <span class="arrow-controls">
-                <button on:click={() => { const minDaysOff = fixedDaysOff.length; if (daysOff > minDaysOff) { daysOff--; updateHolidays(); } }} aria-label="Decrease days off">▼</button>
-                <span class="bold">{daysOff}</span>
-                <button on:click={() => { daysOff++; updateHolidays(); }} aria-label="Increase days off">▲</button>
-            </span>
-            days&nbsp;off from
-            <a href="#" on:click|preventDefault={() => { showDatePicker = true; datePickerValue = formatDateForInput(startDate); }} class="bold start-date-link">
-                {@html formatStartDate(startDate)}
-            </a>
-            until the&nbsp;end&nbsp;of
-            <span class="arrow-controls">
-                <button on:click={() => { year--; updateHolidays(); }} aria-label="Previous year">◀</button>
-                <span class="bold">{year}</span>
-                <button on:click={() => { year++; updateHolidays(); }} aria-label="Next year">▶</button>
-            </span>
-        </p>
-        {#if year !== defaultYear || selectedCountry !== defaultCountry}
-            {@const yearDifferent = year !== defaultYear}
-            {@const countryDifferent = selectedCountry !== defaultCountry}
-            <a href="#" on:click|preventDefault={resetToDefault} class="reset-link">
-                {yearDifferent && countryDifferent 
-                    ? 'Reset to current country and year'
-                    : yearDifferent 
-                    ? 'Reset to current year'
-                    : 'Reset to current country'}
-            </a>
-        {/if}
-
-        <datalist id="countries">
-            {#each Object.entries(countriesList) as [code, name]}
-                <option value={name}>{name}</option>
-            {/each}
-        </datalist>
-    </div>
-
-    <div class="content-box" id="calendar">
-        <div class="calendar-key">
-            <div class="key-item">
-                <div class="key-label">
-                    <span class="color-box optimized"></span>
-                    <span>Day Off</span>
-                </div>
-                <a href="#" on:click|preventDefault={() => showFixedDaysOffList = !showFixedDaysOffList} class="edit-link">
-                    (edit)
-                </a>
-            </div>
-            <div class="key-item">
-                <div class="key-label">
-                    <span class="color-box holiday"></span>
-                    <span>Public Holiday</span>
-                </div>
-                {#if holidays.length > 0}
-                    <a href="#" on:click|preventDefault={() => showHolidaysList = !showHolidaysList} class="edit-link">
-                        (edit)
-                    </a>
-                {/if}
-            </div>
-            <div class="key-item">
-                <div class="key-label">
-                    <span class="color-box weekend"></span>
-                    <span>Weekend</span>
-                </div>
-                <a href="#" on:click|preventDefault={() => showWeekendSettings = !showWeekendSettings} class="edit-link">
-                    (edit)
-                </a>
-            </div>
-        </div>
-
-        {#if showHolidaysList || showWeekendSettings || showFixedDaysOffList}
-        <div class="holidays-list">
-            {#if showFixedDaysOffList}
-                <div class="settings-section">
-                    <h3>Fixed Days Off</h3>
-                    {#if fixedDaysOff.length > 0}
-                        <ul>
-                            {#each fixedDaysOff.sort((a, b) => a.getTime() - b.getTime()) as fixedDay}
-                                <li>
-                                    <div class="setting-item-label">
-                                        <span class="color-box optimized"></span>
-                                        <span>{formatDate(fixedDay)}</span>
-                                    </div>
-                                    <button on:click={() => toggleFixedDayOff(fixedDay)}>
-                                        Remove
-                                    </button>
-                                </li>
-                            {/each}
-                        </ul>
-                    {:else}
-                        <p style="color: #ccc; text-align: center; padding: 20px;">
-                            Tap on a calendar day below to select it as a fixed day off
-                        </p>
-                    {/if}
-                </div>
-            {/if}
-
-            {#if showHolidaysList}
-                <div class="settings-section">
-                    <h3>Public Holidays</h3>
-                    <ul>
-                        {#each holidays as holiday}
-                            <li>
-                                <div class="setting-item-label">
-                                    <span class="color-box holiday"></span>
-                                    <span class={holiday.hidden ? 'strikethrough' : ''}>
-                                        {formatDate(holiday.date)}: {holiday.name}
-                                    </span>
-                                </div>
-                                <button on:click={() => toggleHolidayVisibility(holiday)}>
-                                    {holiday.hidden ? 'Show' : 'Hide'}
-                                </button>
-                            </li>
-                        {/each}
-                    </ul>
-                </div>
-            {/if}
-
-            {#if showWeekendSettings}
-                <div class="settings-section">
-                    <h3>Weekend Days</h3>
-                    <ul>
-                        {#each getOrderedDays() as {name, index}}
-                            <li>
-                                <div class="setting-item-label">
-                                    <span class="color-box weekend"></span>
-                                    <span>{name}</span>
-                                </div>
-                                <button on:click={() => toggleWeekendDay(index)}>
-                                    {weekendDays.includes(index) ? 'Remove' : 'Add'}
-                                </button>
-                            </li>
-                        {/each}
-                    </ul>
-                </div>
-            {/if}
-        </div>
-        {/if}
-
-        {#if hasExcludedMonths()}
-        <div class="toggle-excluded-months-container">
-            <button 
-                class="toggle-excluded-months" 
-                on:click={() => showExcludedMonths = !showExcludedMonths}
-                aria-label={showExcludedMonths ? 'Hide excluded months' : 'Show excluded months'}
-            >
-                {showExcludedMonths ? 'Hide' : 'Show'} excluded months
-            </button>
-        </div>
-        {/if}
-
-        <div class="calendar-grid">
-            {#each visibleMonths as month}
-                <div class="calendar-container">
-                    <CalendarMonth
-                        year={year}
-                        month={month}
-                        holidays={holidays}
-                        startDate={startDate}
-                        isActive={isMonthActive(month)}
-                        optimizedDaysOff={optimizedDaysOff}
-                        consecutiveDaysOff={consecutiveDaysOff}
-                        selectedCountryCode={selectedCountryCode}
-                        weekendDays={weekendDays}
-                        fixedDaysOff={fixedDaysOff}
-                        onDayClick={toggleFixedDayOff}
-                    />
-                </div>
-            {/each}
-        </div>
-    </div>
-
-    {#if showDatePicker}
-    <div class="date-picker-overlay" on:click|self={() => showDatePicker = false}>
-        <div class="date-picker-modal" on:click|stopPropagation>
-            <button class="date-picker-close" on:click={() => showDatePicker = false} aria-label="Close">×</button>
-            <h3>Set Start Date</h3>
-            <p>Choose when your time off period begins for {year}</p>
-            <div class="date-picker-controls">
-                <input 
-                    type="date" 
-                    bind:value={datePickerValue}
-                    on:change={handleDatePickerChange}
-                    class="date-input"
-                    min={formatDateForInput(new Date(year, 0, 1))}
-                    max={formatDateForInput(new Date(year, 11, 31))}
-                />
-            </div>
-            <div class="date-picker-buttons">
-                {#if isTodayInYear()}
-                    <button on:click={setStartDateToToday} class="date-picker-button">
-                        Set to today
-                    </button>
-                {/if}
-                {#if !isStartDateJan1st()}
-                    <button on:click={resetStartDateToJan1} class="date-picker-button">
-                        Reset to Jan 1st
-                    </button>
-                {/if}
-            </div>
-            <button class="date-picker-button date-picker-save" on:click={() => showDatePicker = false}>
-                Done
-            </button>
-        </div>
-    </div>
-    {/if}
-
-    <button type="button" class="toggle-text" on:click={toggleHowItWorks}>
-        {showHowItWorks ? 'Hide Details' : 'How does this work?'}
-    </button>
-
-    {#if showHowItWorks}
-    <div id="how-it-works" class="content-box how-it-works">
-        <h3>How does this work?</h3>
-        <p>
-            This tool detects your country from your IP, uses a default number of government-mandated days off from <a href="https://en.wikipedia.org/wiki/List_of_minimum_annual_leave_by_country" target="_blank" rel="noopener noreferrer">Wikipedia</a>, and a <a href={`https://github.com/commenthol/date-holidays/blob/master/data/countries/${selectedCountryCode}.yaml`} target="_blank" rel="noopener noreferrer">list of holidays</a> for {selectedCountry}.
-        </p>
-        <p>
-            The algorithm prioritizes filling the shortest gaps first. It optimizes for spreading your holidays throughout the year to create the most number of consecutive vacation periods.
-        </p>
-        <p>
-            For the calculation, it counts all vacation stretches that are 3 days or longer, including those lucky 3-day weekends thanks to public holidays. It's slightly optimistic, but captures the spirit of maximising time off.
-        </p>
-        <p>
-            Built with <a href="https://kit.svelte.dev/" target="_blank" rel="noopener noreferrer">SvelteKit</a>. Hosted on <a href="https://vercel.com/" target="_blank" rel="noopener noreferrer">Vercel</a> with <a href="https://www.cloudflare.com/" target="_blank" rel="noopener noreferrer">Cloudflare</a>. Developed using <a href="https://www.cursor.com/" target="_blank" rel="noopener noreferrer">Cursor</a>, an AI-powered code editor, and <a href="https://openai.com/research/gpt-4" target="_blank" rel="noopener noreferrer">GPT-4o</a>.
-        </p>
-    </div>
-    {/if}
-</main>
-
-<footer>
-    <p>Made with ☕ by <a href="https://zach.ie" target="_blank">Zach</a> (+ GPT-4o)</p>
-    <p><a href="https://github.com/zachd/stretch-my-time-off" target="_blank" rel="noopener noreferrer">View on GitHub</a></p>
-</footer> 
