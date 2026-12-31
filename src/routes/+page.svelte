@@ -747,9 +747,6 @@
             <span><i class="holiday"></i>{t.publicHoliday}</span>
             <span><i class="weekend"></i>{t.weekend}</span>
             <button type="button" class="adjust" aria-expanded={showSettings} on:click={() => showSettings = !showSettings}>{t.adjust}</button>
-            {#if breakDayCounts.off > 0}
-                <button type="button" class="copy" on:click={copyDates} aria-live="polite">{t[copyLabel]}</button>
-            {/if}
         </div>
 
         {#if showSettings}
@@ -829,6 +826,10 @@
             <button type="button" class="pill" on:click={() => showExcludedMonths = !showExcludedMonths}>
                 {showExcludedMonths ? t.hideEarlierMonths : t.showEarlierMonths}
             </button>
+        {/if}
+
+        {#if breakDayCounts.off > 0}
+            <button type="button" class="pill copy" on:click={copyDates} aria-live="polite">{t[copyLabel]}</button>
         {/if}
 
         <footer>
@@ -1163,10 +1164,6 @@
         background: var(--raised);
     }
 
-    .key button + button {
-        margin-left: -10px;
-    }
-
     .settings {
         width: 100%;
         padding: 20px;
@@ -1267,6 +1264,10 @@
         gap: 28px 44px;
         width: 100%;
         margin-top: 12px;
+    }
+
+    .copy {
+        margin-top: 16px;
     }
 
     footer {
@@ -1440,6 +1441,5 @@
         .months { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 18px; }
         .key { gap: 10px 14px; font-size: 14px; }
         .key button { font-size: 15px; }
-        .key button + button { margin-left: -4px; }
     }
 </style>
