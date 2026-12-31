@@ -677,53 +677,48 @@
             {/if}
         </p>
 
-        <div class="sentence" class:loading={!year}>
-            <span class="phrase">
-                I live in
-                {#if sortedStates.length > 0}
-                    <span class="pick">
-                        {selectedState || 'any region'}
-                        <select value={selectedStateCode} on:change={handleStateChange} aria-label="State or region">
-                            <option value="">Any region</option>
-                            {#each sortedStates as [code, name]}
-                                <option value={code}>{name}</option>
-                            {/each}
-                        </select>
-                    </span>
-                    in
-                {/if}
-            </span>
-            <span class="pick">
-                {#if selectedCountryCode}<span aria-hidden="true">{getFlagEmoji(selectedCountryCode)}</span>{/if}
-                {selectedCountry || 'choose a country'}
+        <div class="plan" class:loading={!year}>
+            <div class="field pick">
+                <span class="name">Country</span>
+                <span class="value">
+                    {#if selectedCountryCode}<span aria-hidden="true">{getFlagEmoji(selectedCountryCode)}</span>{/if}
+                    <span class="text">{selectedCountry || 'Choose'}</span>
+                </span>
                 <select value={selectedCountry} on:change={handleCountryChange} aria-label="Country">
                     <option value="" disabled>Choose a country</option>
                     {#each sortedCountries as name}
                         <option value={name}>{name}</option>
                     {/each}
                 </select>
-            </span>
-            <span class="phrase">
-                and have
-                <span class="stepper">
-                    <button type="button" on:click={() => changeDaysOff(-1)} disabled={daysOff <= fixedDaysOff.length} aria-label="One day off fewer">−</button>
-                    <output aria-label="Days off">{daysOff}</output>
-                    <button type="button" on:click={() => changeDaysOff(1)} aria-label="One more day off">+</button>
-                </span>
-                days off
-            </span>
-            <span class="phrase">
-                from
-                <button type="button" class="pick" on:click={openDatePicker} aria-label="Start date: {formatStartDate(startDate)}">{formatStartDate(startDate)}</button>
-            </span>
-            <span class="phrase">
-                until the end of
-                <span class="stepper">
-                    <button type="button" on:click={() => changeYear(-1)} aria-label="Previous year">‹</button>
-                    <output aria-label="Year">{year ?? defaultYear}</output>
-                    <button type="button" on:click={() => changeYear(1)} aria-label="Next year">›</button>
-                </span>
-            </span>
+            </div>
+            {#if sortedStates.length > 0}
+                <div class="field pick">
+                    <span class="name">Region</span>
+                    <span class="value"><span class="text">{selectedState || 'Any region'}</span></span>
+                    <select value={selectedStateCode} on:change={handleStateChange} aria-label="State or region">
+                        <option value="">Any region</option>
+                        {#each sortedStates as [code, name]}
+                            <option value={code}>{name}</option>
+                        {/each}
+                    </select>
+                </div>
+            {/if}
+            <div class="field stepper">
+                <span class="name">Days off</span>
+                <button type="button" on:click={() => changeDaysOff(-1)} disabled={daysOff <= fixedDaysOff.length} aria-label="One day off fewer">−</button>
+                <output aria-label="Days off">{daysOff}</output>
+                <button type="button" on:click={() => changeDaysOff(1)} aria-label="One more day off">+</button>
+            </div>
+            <div class="field stepper">
+                <span class="name">Year</span>
+                <button type="button" on:click={() => changeYear(-1)} aria-label="Previous year">‹</button>
+                <output aria-label="Year">{year ?? defaultYear}</output>
+                <button type="button" on:click={() => changeYear(1)} aria-label="Next year">›</button>
+            </div>
+            <button type="button" class="field pick" on:click={openDatePicker} aria-label="Start date: {formatStartDate(startDate)}">
+                <span class="name">Starting</span>
+                <span class="value">{formatStartDate(startDate)}</span>
+            </button>
         </div>
 
         {#if year && (year !== defaultYear || selectedCountry !== defaultCountry)}
@@ -929,46 +924,69 @@
         color: var(--off);
     }
 
-    .sentence,
-    .phrase {
+    /* One bar with a field for each choice. On phones the fields stack into rows */
+    .plan {
         display: flex;
-        flex-wrap: wrap;
-        justify-content: center;
-        align-items: center;
-        column-gap: 0.4em;
-    }
-
-    .sentence {
-        max-width: 1000px;
-        margin: 12px auto 0;
-        font-size: clamp(17px, 1.4vw, 19px);
-        color: var(--soft);
+        width: fit-content;
+        max-width: 100%;
+        margin: 20px auto 0;
+        border-radius: 18px;
+        background: var(--panel);
+        text-align: left;
     }
 
     .loading {
         visibility: hidden;
     }
 
-    .pick,
-    .stepper {
+    .field {
         position: relative;
-        display: inline-flex;
-        align-items: center;
-        min-height: 44px;
-        color: var(--text);
-        font-weight: 600;
-    }
-
-    .pick {
-        gap: 0.4em;
-        padding: 0;
+        display: grid;
+        align-content: center;
+        min-width: 0;
+        padding: 10px 24px;
         border: 0;
+        border-radius: 18px;
         background: none;
+        color: var(--text);
+        font-size: 17px;
+        font-weight: 600;
+        text-align: left;
     }
 
-    .pick::after,
+    .field + .field::before {
+        content: '';
+        position: absolute;
+        inset: 16px auto 16px 0;
+        width: 1px;
+        background: var(--line);
+    }
+
+    .name {
+        color: var(--soft);
+        font-size: 13px;
+        font-weight: 500;
+    }
+
+    .value {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        min-height: 32px;
+        white-space: nowrap;
+    }
+
+    .text {
+        overflow: hidden;
+        max-width: 200px;
+        text-overflow: ellipsis;
+    }
+
+    .value::after,
     .key button::after {
         content: '';
+        flex: none;
         width: 6px;
         height: 6px;
         margin: -4px 3px 0 2px;
@@ -977,23 +995,28 @@
         rotate: 45deg;
     }
 
-    .pick:hover::after {
-        border-color: var(--text);
+    .pick:hover {
+        background: var(--raised);
     }
 
-    /* The select covers its label, so the label sets the width and the browser's own menu opens */
+    .pick:hover::before,
+    .pick:hover + .field::before {
+        opacity: 0;
+    }
+
+    /* The select covers its field, so the whole field opens the browser's own menu */
     .pick select {
         position: absolute;
         inset: 0;
         width: 100%;
         opacity: 0;
         font-size: 16px;
+        cursor: pointer;
     }
 
     .pick:has(select:focus-visible) {
         outline: 2px solid var(--text);
-        outline-offset: 2px;
-        border-radius: 6px;
+        outline-offset: -2px;
     }
 
     option {
@@ -1001,21 +1024,30 @@
         color: var(--text);
     }
 
-    /* A 28px circle inside a 40px target */
+    .stepper {
+        grid-template-columns: auto minmax(2.6em, auto) auto;
+        align-items: center;
+    }
+
+    .stepper .name {
+        grid-column: 1 / -1;
+    }
+
     .stepper button {
         display: grid;
         place-items: center;
-        width: 40px;
-        height: 44px;
+        width: 32px;
+        height: 32px;
         padding: 0;
         border: 0;
-        background: radial-gradient(circle, var(--raised) 13.5px, transparent 14px);
+        border-radius: 50%;
+        background: var(--raised);
         font-size: 18px;
         line-height: 1;
     }
 
     .stepper button:hover:not(:disabled) {
-        background: radial-gradient(circle, var(--line) 13.5px, transparent 14px);
+        background: var(--line);
     }
 
     .stepper button:disabled {
@@ -1024,7 +1056,8 @@
     }
 
     .stepper output {
-        min-width: 1.4em;
+        padding-inline: 8px;
+        text-align: center;
         font-variant-numeric: tabular-nums;
     }
 
@@ -1253,6 +1286,8 @@
 
     @media (max-width: 1039px) {
         .months { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .field { padding-inline: 14px; }
+        .stepper { flex: none; }
     }
 
     /* On a computer the year sits in three rows of four, with days a little flatter than square */
@@ -1261,9 +1296,8 @@
         .logo { width: clamp(88px, 11vh, 140px); margin-bottom: 10px; }
         h1 { font-size: clamp(42px, 5.6vh, 60px); }
         .result { margin-top: 8px; font-size: clamp(21px, 2.7vh, 28px); }
-        .sentence { margin-top: 8px; }
         .link { position: absolute; top: 12px; right: var(--gutter); margin: 0; }
-        main { position: relative; padding-block: 8px 0; }
+        main { position: relative; padding-block: 12px 0; }
         .months {
             --day-height: clamp(25px, 3vh, 36px);
             gap: 24px clamp(36px, 4vw, 60px);
@@ -1283,6 +1317,12 @@
     }
 
     @media (max-width: 760px) {
+        .plan { display: block; width: 100%; padding-block: 4px; }
+        .field { display: flex; align-items: center; width: 100%; min-height: 56px; padding: 6px 16px; }
+        .field + .field::before { inset: 0 16px auto; width: auto; height: 1px; }
+        .name { flex: none; margin-right: auto; padding-right: 16px; font-size: 16px; }
+        .stepper button { width: 40px; height: 40px; }
+        .stepper output { min-width: 3.4em; }
         .months { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 18px; }
         .key { gap: 4px; }
         .key button { gap: 5px; padding: 0 5px; font-size: 13px; }
