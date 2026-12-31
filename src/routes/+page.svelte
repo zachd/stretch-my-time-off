@@ -759,7 +759,7 @@
 
         {#if showSettings}
             <section class="settings" aria-label="Adjust your plan">
-                <h2>Locked-in days</h2>
+                <h2>Days you've picked</h2>
                 {#if sortedFixedDaysOff.length > 0}
                     <p>Your other days off are planned around these.</p>
                     <div class="pills">
@@ -804,7 +804,7 @@
             </section>
         {/if}
 
-        <p class="hint">Pick any working day to lock it in as a day off.</p>
+        <p class="hint">Pick any working day to add it as a day off.</p>
 
         <div class="months">
             {#each visibleMonths as month}
