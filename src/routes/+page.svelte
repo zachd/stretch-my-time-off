@@ -800,6 +800,19 @@
             <button type="button" on:click={() => changeYear(-1)} aria-label={t.previousYear}>‹</button>
             <h2 aria-live="polite">{year ?? defaultYear}</h2>
             <button type="button" on:click={() => changeYear(1)} aria-label={t.nextYear}>›</button>
+            {#if breakDayCounts.off > 0}
+                <button type="button" class="copy" class:answered={copyLabel !== 'copyDates'} on:click={copyDates} aria-label={t.copyDates}>
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        {#if copyLabel === 'copied'}
+                            <path d="m5 12.5 4.5 4.5L19 7.5" />
+                        {:else}
+                            <rect x="9" y="9" width="11" height="11" rx="2.5" />
+                            <path d="M5.5 15A1.5 1.5 0 0 1 4 13.5v-7A2.5 2.5 0 0 1 6.5 4h7A1.5 1.5 0 0 1 15 5.5" />
+                        {/if}
+                    </svg>
+                    <span class="copy-label" role="status">{t[copyLabel]}</span>
+                </button>
+            {/if}
         </div>
 
         <div class="months">
@@ -826,10 +839,6 @@
             <button type="button" class="pill" on:click={() => showExcludedMonths = !showExcludedMonths}>
                 {showExcludedMonths ? t.hideEarlierMonths : t.showEarlierMonths}
             </button>
-        {/if}
-
-        {#if breakDayCounts.off > 0}
-            <button type="button" class="pill copy" on:click={copyDates} aria-live="polite">{t[copyLabel]}</button>
         {/if}
 
         <footer>
@@ -1225,8 +1234,11 @@
     }
 
     .year {
+        position: relative;
         display: flex;
         align-items: center;
+        justify-content: center;
+        width: 100%;
         gap: 12px;
         margin-top: 20px;
     }
@@ -1266,8 +1278,32 @@
         margin-top: 12px;
     }
 
-    .copy {
-        margin-top: 16px;
+    /* Sits at the right edge of the calendar, so the year stays centered */
+    .year .copy {
+        position: absolute;
+        right: 0;
+    }
+
+    .copy-label {
+        position: absolute;
+        right: 0;
+        bottom: calc(100% + 2px);
+        padding: 6px 10px;
+        border-radius: 8px;
+        background: var(--raised);
+        color: var(--text);
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 1.3;
+        white-space: nowrap;
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    .copy:hover .copy-label,
+    .copy:focus-visible .copy-label,
+    .answered .copy-label {
+        opacity: 1;
     }
 
     footer {
