@@ -805,9 +805,7 @@
             </section>
         {/if}
 
-        {#if breakDayCounts.off > 0 && fixedDaysOff.length === 0}
-            <p class="hint">Need a certain day off? Pick it in the calendar to lock it in, and the rest is planned around it.</p>
-        {/if}
+        <p class="hint">Need a certain day off? Pick it in the calendar to lock it in, and the rest is planned around it.</p>
 
         <div class="months">
             {#each visibleMonths as month}
