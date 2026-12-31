@@ -1,8 +1,11 @@
 <script lang="ts">
     import Tooltip from './Tooltip.svelte';
+    import { capitalise, formatDate, type Language, type Messages } from './i18n';
 
     // Runes keep the helper functions below up to date when a prop they read changes
     let {
+        t,
+        language,
         year,
         month,
         holidays,
@@ -15,6 +18,8 @@
         fixedDaysOff = [],
         onDayClick
     }: {
+        t: Messages;
+        language: Language;
         year: number;
         month: number;
         holidays: Array<{ date: Date; name: string; hidden?: boolean }>;
@@ -86,15 +91,15 @@
 
     function getDayTooltip(day: number, holiday: { name: string; hidden?: boolean } | undefined, canClick: boolean): string {
         if (holiday) {
-            return holiday.hidden ? `${holiday.name} (not counted)` : holiday.name;
+            return holiday.hidden ? t.notCounted(holiday.name) : holiday.name;
         } else if (isWeekend(new Date(year, month, day))) {
-            return 'Weekend';
+            return t.weekend;
         } else if (isFixedDayOff(day)) {
-            return 'Your fixed day off. Tap to remove';
+            return t.fixedDay;
         } else if (isOptimizedDayOff(day)) {
-            return canClick ? 'Suggested day off. Tap to fix it' : 'Suggested day off';
+            return canClick ? t.suggestedDayTap : t.suggestedDay;
         } else {
-            return canClick ? 'Tap to lock in this day off' : 'Before your start date';
+            return canClick ? t.lockDay : t.beforeStart;
         }
     }
 
@@ -143,7 +148,10 @@
         return startDays > period.endDate.getDate() ? startMonth : endMonth;
     }
 
-    const dayInitials = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+    // 1 January 2023 was a Sunday
+    const dayInitials = $derived(Array.from({ length: 7 }, (_, i) =>
+        capitalise(formatDate(new Date(2023, 0, 1 + i), language, { weekday: 'narrow' }), language)
+    ));
 
     const breaks = $derived(consecutiveDaysOff.filter(period => getDominantMonth(period) === month));
     const orderedDayInitials = $derived(dayInitials.slice(firstDayOfWeek).concat(dayInitials.slice(0, firstDayOfWeek)));
@@ -151,8 +159,8 @@
 
 <section class="month" class:inactive={!isActive} class:empty={breaks.length === 0}>
     <h3>
-        {new Date(year, month).toLocaleString('en-GB', { month: 'long' })}
-        {#if breaks.length > 0}<span>{breaks.map(period => period.totalDays).join(' + ')} days</span>{/if}
+        {capitalise(formatDate(new Date(year, month), language, { month: 'long' }), language)}
+        {#if breaks.length > 0}<span>{t.daysTotal(breaks.map(period => period.totalDays).join(' + '))}</span>{/if}
     </h3>
 
     <div class="days">
@@ -181,7 +189,7 @@
                 class:fixed
                 class:past
                 class:struck={past || holiday?.hidden}
-                aria-label={canClick ? `${date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' })}. ${tooltip}` : undefined}
+                aria-label={canClick ? `${formatDate(date, language, { day: 'numeric', month: 'long' })}. ${tooltip}` : undefined}
                 aria-pressed={canClick ? fixed : undefined}
                 onclick={() => handleDayClick(day)}
             >

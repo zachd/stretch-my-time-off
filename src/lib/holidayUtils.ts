@@ -10,10 +10,10 @@ const isHoliday = (date: Date, holidays: { date: Date }[]): boolean => holidays.
 const daysBetween = (start: Date, end: Date): number => Math.round((end.getTime() - start.getTime()) / MS_IN_A_DAY);
 
 // Get holidays for a year, handling multi-day holidays and timezone differences
-export function getHolidaysForYear(countryCode: string, year: number, stateCode?: string): { date: Date; name: string }[] {
-    // Use browser's languages and timezone to get localized holiday names
+export function getHolidaysForYear(countryCode: string, year: number, stateCode?: string, language?: string): { date: Date; name: string }[] {
+    // Name holidays in the given language, or else the browser's
     const opts = { 
-        languages: navigator.languages.map(lang => lang.split('-')[0]),
+        languages: language ? [language] : navigator.languages.map(lang => lang.split('-')[0]),
         timezone: Intl.DateTimeFormat().resolvedOptions().timeZone 
     };
     const hd = stateCode ? new Holidays(countryCode, stateCode, opts) : new Holidays(countryCode, opts);

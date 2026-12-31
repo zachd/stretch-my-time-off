@@ -2,11 +2,7 @@ import { optimizeDaysOff } from './holidayUtils';
 
 export type BreakStyle = 'holidays' | 'long' | 'spread';
 
-export const breakStyles: { value: BreakStyle; label: string }[] = [
-    { value: 'holidays', label: 'Around holidays' },
-    { value: 'long', label: 'One long trip' },
-    { value: 'spread', label: 'Spread out' },
-];
+export const breakStyles: BreakStyle[] = ['holidays', 'long', 'spread'];
 
 const TRIP_DAYS = 10; // Two working weeks
 const SHORT_BREAK_DAYS = 5;
