@@ -15,7 +15,7 @@
 	"devDependencies": {
 		"@fontsource-variable/geist": "^6.0.2",
 		"@sveltejs/adapter-vercel": "^6.3.5",
-		"@sveltejs/kit": "^2.0.0",
+		"@sveltejs/kit": "^2.70.4",
 		"@sveltejs/vite-plugin-svelte": "^4.0.0",
 		"@vitest/ui": "^4.0.8",
 		"svelte": "^5.0.0",
