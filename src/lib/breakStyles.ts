@@ -1,14 +1,15 @@
 import { optimizeDaysOff } from './holidayUtils';
 
-export type BreakStyle = 'holidays' | 'long' | 'spread';
+export type BreakStyle = 'holidays' | 'long' | 'spread' | 'weekends';
 
-export const breakStyles: BreakStyle[] = ['holidays', 'long', 'spread'];
+export const breakStyles: BreakStyle[] = ['holidays', 'long', 'spread', 'weekends'];
 
 const TRIP_DAYS = 10; // Two working weeks
 const SHORT_BREAK_DAYS = 5;
 const MIN_BREAKS = 4;
 const MAX_BREAKS = 12;
 const DAYS_APART = 14;
+const LONG_WEEKEND_DAYS = 5; // The longest a long weekend gets, such as Wednesday to Sunday
 
 // Countries where summer falls around January
 const SOUTHERN_COUNTRIES = new Set(['AO', 'AR', 'AU', 'BO', 'BR', 'BW', 'CL', 'FJ', 'LS', 'MG', 'MU', 'MW', 'MZ', 'NA', 'NC', 'NZ', 'PE', 'PY', 'RE', 'SZ', 'UY', 'ZA', 'ZM', 'ZW']);
@@ -66,6 +67,14 @@ export function planDaysOff(style: BreakStyle, { holidays, year, daysOff, weeken
         if (trip) book(trip);
     }
 
+    while (style === 'weekends' && remaining > 0) {
+        const next = pickLongWeekend(findWindows(isOff, Math.min(remaining, 2)).filter(w =>
+            w.end - w.start < LONG_WEEKEND_DAYS && breaks.every(b => w.start > b.end || w.end < b.start)
+        ), isOff, breaks);
+        if (!next) break;
+        book(next);
+    }
+
     // Split the year into equal parts with a short break in each, until the days run out
     let breakCount = Math.ceil(remaining / SHORT_BREAK_DAYS);
     if (style === 'spread') breakCount = Math.max(breakCount, Math.min(remaining, MIN_BREAKS));
@@ -110,6 +119,19 @@ function findWindows(isOff: boolean[], maxUsed: number): Window[] {
         }
     }
     return windows;
+}
+
+// Most free days first, then fewest days used. Then take the day before a weekend rather than the day after,
+// and keep as far as possible from the other breaks.
+function pickLongWeekend(windows: Window[], isOff: boolean[], breaks: Window[]): Window | undefined {
+    const distance = (w: Window) => Math.min(isOff.length, ...breaks.map(b => Math.abs(middle(b) - middle(w))));
+    return windows.reduce<Window | undefined>((best, w) => {
+        if (!best) return w;
+        const difference = w.free - best.free || best.used - w.used
+            || Number(isOff[best.start]) - Number(isOff[w.start])
+            || distance(w) - distance(best);
+        return difference > 0 ? w : best;
+    }, undefined);
 }
 
 // Most free days first, then fewest days used, then closest to the target

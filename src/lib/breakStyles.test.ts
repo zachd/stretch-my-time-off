@@ -15,7 +15,7 @@ describe('planDaysOff', () => {
         expect(plan('holidays')).toEqual(optimizeDaysOff(holidays, YEAR, 20));
     });
 
-    describe.each(['long', 'spread'] as const)('%s', style => {
+    describe.each(['long', 'spread', 'weekends'] as const)('%s', style => {
         it.each([0, 1, 3, 5, 10, 20, 27, 60])('uses exactly %i days off', daysOff => {
             expect(plan(style, { daysOff })).toHaveLength(daysOff);
         });
@@ -85,6 +85,23 @@ describe('planDaysOff', () => {
 
         it('turns a few days into several short breaks', () => {
             expect(breaksOf(plan('spread', { daysOff: 4 }))).toHaveLength(4);
+        });
+    });
+
+    describe('weekends', () => {
+        it('takes the Friday before a Monday holiday, not the week after', () => {
+            const off = plan('weekends', { daysOff: 8 }).map(d => d.toDateString());
+            const mondays = holidays.map(h => h.date).filter(d => d.getDay() === 1);
+            expect(mondays.length).toBeGreaterThan(0);
+            for (const monday of mondays) {
+                expect(off).toContain(new Date(YEAR, monday.getMonth(), monday.getDate() - 3).toDateString());
+            }
+        });
+
+        it('keeps every break to five days or fewer', () => {
+            const breaks = breaksOf(plan('weekends'));
+            expect(breaks.length).toBeGreaterThanOrEqual(15);
+            expect(breaks.every(b => b.totalDays <= 5)).toBe(true);
         });
     });
 });

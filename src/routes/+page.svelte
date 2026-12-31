@@ -8,6 +8,7 @@
     import { getBreakDays } from '../lib/breakDays';
     import { getHolidaysForYear, calculateConsecutiveDaysOff } from '../lib/holidayUtils';
     import { breakStyles, planDaysOff, type BreakStyle } from '../lib/breakStyles';
+    import { getFirstDayOfWeek } from '../lib/weekStart';
     import { ptoData } from '../lib/ptoData';
     import { capitalise, formatDate, getCountryName, languages, LANGUAGE_COOKIE, type Language } from '../lib/i18n';
     import Holidays from 'date-holidays';
@@ -644,20 +645,6 @@
         updateHolidays();
     }
 
-    function getFirstDayOfWeek(locale: string): number {
-        const normalizedLocale = locale.toLowerCase() === 'us' ? 'en-US' : `en-${locale.toUpperCase()}`;
-        try {
-            // @ts-ignore
-            const weekFirstDay = new Intl.Locale(normalizedLocale)?.weekInfo?.firstDay;
-            if (weekFirstDay !== undefined) {
-                return weekFirstDay;
-            }
-        } catch (e) {
-            // Fallback if weekInfo is not supported
-        }
-        return normalizedLocale === 'en-US' ? 0 : 1;
-    }
-
     function getOrderedDays(countryCode: string, language: Language) {
         // 1 January 2023 was a Sunday
         const days = Array.from({ length: 7 }, (_, index) => ({
@@ -665,7 +652,7 @@
             index
         }));
 
-        const firstDay = getFirstDayOfWeek(countryCode || 'US');
+        const firstDay = getFirstDayOfWeek(countryCode);
         return [...days.slice(firstDay), ...days.slice(0, firstDay)];
     }
 </script>
@@ -693,7 +680,7 @@
             <span class="value">
                 {#if selectedCountryCode}<span aria-hidden="true">{getFlagEmoji(selectedCountryCode)}</span>{/if}
                 <span class="text">{stateName || countryName || t.chooseCountry}</span>
-                <span>· {t.days(daysOff)} · {year ?? defaultYear}</span>
+                <span>· {t.days(daysOff)}</span>
             </span>
         </button>
         <div id="plan" class="plan" class:open={showPlan} class:loading={!year}>
@@ -737,12 +724,6 @@
                     {/each}
                 </select>
             </div>
-            <div class="field stepper">
-                <span class="name">{t.year}</span>
-                <button type="button" on:click={() => changeYear(-1)} aria-label={t.previousYear}>‹</button>
-                <output aria-label={t.year}>{year ?? defaultYear}</output>
-                <button type="button" on:click={() => changeYear(1)} aria-label={t.nextYear}>›</button>
-            </div>
             <button type="button" class="field pick" on:click={openDatePicker} aria-label="{t.startDate}: {formatStartDate(startDate, language)}">
                 <span class="name">{t.starting}</span>
                 <span class="value">{formatStartDate(startDate, language)}</span>
@@ -766,9 +747,6 @@
             <span><i class="holiday"></i>{t.publicHoliday}</span>
             <span><i class="weekend"></i>{t.weekend}</span>
             <button type="button" class="adjust" aria-expanded={showSettings} on:click={() => showSettings = !showSettings}>{t.adjust}</button>
-            {#if breakDayCounts.off > 0}
-                <button type="button" class="copy" on:click={copyDates} aria-live="polite">{t[copyLabel]}</button>
-            {/if}
         </div>
 
         {#if showSettings}
@@ -818,7 +796,24 @@
             </section>
         {/if}
 
-        <p class="hint">{t.hint}</p>
+        <div class="year" role="group" aria-label={t.year}>
+            <button type="button" on:click={() => changeYear(-1)} aria-label={t.previousYear}>‹</button>
+            <h2 aria-live="polite">{year ?? defaultYear}</h2>
+            <button type="button" on:click={() => changeYear(1)} aria-label={t.nextYear}>›</button>
+            {#if breakDayCounts.off > 0}
+                <button type="button" class="copy" class:answered={copyLabel !== 'copyDates'} on:click={copyDates} aria-label={t.copyDates}>
+                    <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        {#if copyLabel === 'copied'}
+                            <path d="m5 12.5 4.5 4.5L19 7.5" />
+                        {:else}
+                            <rect x="9" y="9" width="11" height="11" rx="2.5" />
+                            <path d="M5.5 15A1.5 1.5 0 0 1 4 13.5v-7A2.5 2.5 0 0 1 6.5 4h7A1.5 1.5 0 0 1 15 5.5" />
+                        {/if}
+                    </svg>
+                    <span class="copy-label" role="status">{t[copyLabel]}</span>
+                </button>
+            {/if}
+        </div>
 
         <div class="months">
             {#each visibleMonths as month}
@@ -906,7 +901,7 @@
         display: grid;
         justify-items: center;
         gap: 12px;
-        padding-block: 20px 40px;
+        padding-block: 32px 40px;
     }
 
     main > * {
@@ -957,7 +952,7 @@
         display: flex;
         width: fit-content;
         max-width: 100%;
-        margin: 20px auto 0;
+        margin: 28px auto 0;
         border-radius: 18px;
         background: var(--panel);
         text-align: left;
@@ -1178,17 +1173,6 @@
         background: var(--raised);
     }
 
-    .key button + button {
-        margin-left: -10px;
-    }
-
-    .hint {
-        color: var(--soft);
-        font-size: 14px;
-        text-align: center;
-        text-wrap: balance;
-    }
-
     .settings {
         width: 100%;
         padding: 20px;
@@ -1249,12 +1233,77 @@
         color: var(--soft);
     }
 
+    .year {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 100%;
+        gap: 12px;
+        margin-top: 20px;
+    }
+
+    .year h2 {
+        font-size: 28px;
+        font-weight: 650;
+        line-height: 1;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .year button {
+        display: grid;
+        place-items: center;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        background: none;
+        color: var(--soft);
+        font-size: 28px;
+        line-height: 1;
+    }
+
+    .year button:hover {
+        background: var(--raised);
+        color: var(--text);
+    }
+
     .months {
         display: grid;
         grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 28px 44px;
         width: 100%;
         margin-top: 12px;
+    }
+
+    /* Sits at the right edge of the calendar, so the year stays centered */
+    .year .copy {
+        position: absolute;
+        right: 0;
+    }
+
+    .copy-label {
+        position: absolute;
+        right: 0;
+        bottom: calc(100% + 2px);
+        padding: 6px 10px;
+        border-radius: 8px;
+        background: var(--raised);
+        color: var(--text);
+        font-size: 13px;
+        font-weight: 500;
+        line-height: 1.3;
+        white-space: nowrap;
+        opacity: 0;
+        pointer-events: none;
+    }
+
+    .copy:hover .copy-label,
+    .copy:focus-visible .copy-label,
+    .answered .copy-label {
+        opacity: 1;
     }
 
     footer {
@@ -1379,7 +1428,7 @@
             display: inline-flex;
             max-width: 100%;
             min-height: 48px;
-            margin-top: 16px;
+            margin-top: 24px;
             padding: 0 18px;
             align-items: center;
             border: 0;
@@ -1404,18 +1453,18 @@
         h1 { font-size: clamp(42px, 5.6vh, 60px); }
         .result { margin-top: 8px; font-size: clamp(21px, 2.7vh, 28px); }
         .link { position: absolute; top: 12px; right: var(--gutter); margin: 0; }
-        main { position: relative; padding-block: 12px 0; }
+        main { position: relative; padding-block: 28px 0; }
         .field { padding-inline: clamp(14px, 1.7vw, 24px); }
         .months {
             --day-height: clamp(25px, 3vh, 36px);
             gap: 24px clamp(36px, 4vw, 60px);
             margin-top: 8px;
         }
-        footer { margin-top: 12px; padding-bottom: 20px; }
+        footer { margin-top: 28px; padding-bottom: 20px; }
         .settings {
             position: absolute;
             z-index: 20;
-            top: 64px;
+            top: 80px;
             width: min(640px, 100%);
             max-height: 60vh;
             overflow-y: auto;
@@ -1428,6 +1477,5 @@
         .months { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 26px 18px; }
         .key { gap: 10px 14px; font-size: 14px; }
         .key button { font-size: 15px; }
-        .key button + button { margin-left: -4px; }
     }
 </style>

@@ -23,7 +23,7 @@ const messages = {
     moreDays: 'One more day off',
     breaks: 'Breaks',
     kindOfBreaks: 'Kind of breaks',
-    breakStyles: { holidays: 'Around holidays', long: 'One long trip', spread: 'Spread out' },
+    breakStyles: { holidays: 'Around holidays', long: 'One long trip', spread: 'Spread out', weekends: 'Long weekends' },
     year: 'Year',
     previousYear: 'Previous year',
     nextYear: 'Next year',
@@ -55,7 +55,6 @@ const messages = {
     noHolidays: (place: string, year: number): string => `There are no public holidays listed for ${place || 'this country'} in ${year}.`,
     weekendDays: 'Weekend days',
     weekendDaysHelp: "Pick the days you don't work.",
-    hint: 'Pick any working day to add it as a day off.',
     showEarlierMonths: 'Show months before your start date',
     hideEarlierMonths: 'Hide months before your start date',
 

@@ -26,7 +26,7 @@ This project was created to efficiently manage vacation days by aligning them wi
 
 - **Country-Specific Holidays**: Fetches public holidays for your country.
 - **Optimized Days Off**: Calculates the best use of personal leave days.
-- **Kind of Breaks**: Plans around public holidays, saves days for one long summer trip, or spreads breaks through the year.
+- **Kind of Breaks**: Plans around public holidays, saves days for one long summer trip, spreads breaks through the year, or makes long weekends.
 - **Interactive Calendar**: Visualizes holidays and optimized days off. Tap a day to fix it as a day off.
 - **Copy Dates**: Copies the exact days to book, ready for a leave request.
 - **Languages**: Opens in the visitor's browser language, with a menu in the footer to change it. Translations are in `src/lib/locales`.
@@ -77,7 +77,7 @@ The algorithm optimizes personal leave days to maximize consecutive days off:
 4. **Select Days Off** to fill gaps.
 5. **Calculate Consecutive Days Off**.
 
-This is the plan for "Around holidays". "One long trip" first books the best two-week window in summer, and "Spread out" splits the year into equal parts with a break in each. Both are in `src/lib/breakStyles.ts`.
+This is the plan for "Around holidays". "One long trip" first books the best two-week window in summer, and "Spread out" splits the year into equal parts with a break in each. "Long weekends" adds a day beside weekends and holidays, and keeps breaks to five days or fewer. All three are in `src/lib/breakStyles.ts`.
 
 ```mermaid
 graph TD;
