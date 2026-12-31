@@ -1,0 +1,62 @@
+@import '@fontsource-variable/geist';
+
+:root {
+	color-scheme: dark;
+
+	--bg: #0b0b0d;
+	--panel: #151518;
+	--raised: #222227;
+	--line: #2c2c32;
+	--text: #f3f3f5;
+	--soft: #a6a6b0;
+
+	/* The three kinds of day */
+	--off: #5fd38a;
+	--holiday: #a48bff;
+	--weekend: #3a3a43;
+	--on-weekend: #f3f3f5;
+	--on-holiday: #0b0b0d;
+
+	/* Days outside a break */
+	--plain: #a6a6b0;
+	--quiet: #777782;
+	--on-colour: #0b0b0d;
+
+	--gutter: clamp(16px, 2.5vw, 36px);
+}
+
+* {
+	box-sizing: border-box;
+}
+
+body {
+	margin: 0;
+	background: var(--bg);
+	color: var(--text);
+	font: 15px/1.5 'Geist Variable', system-ui, sans-serif;
+	overflow-x: clip;
+}
+
+button,
+input,
+select {
+	font: inherit;
+	color: inherit;
+}
+
+button,
+select,
+input[type='checkbox'] {
+	cursor: pointer;
+}
+
+:focus-visible {
+	outline: 2px solid var(--text);
+	outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	* {
+		transition: none !important;
+	}
+}
