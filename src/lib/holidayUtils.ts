@@ -8,6 +8,8 @@ const dateKey = (date: Date): string => `${date.getFullYear()}-${date.getMonth()
 const isWeekend = (date: Date, weekendDays: number[]): boolean => weekendDays.includes(date.getDay());
 const isHoliday = (date: Date, holidays: { date: Date }[]): boolean => holidays.some(h => dateKey(h.date) === dateKey(date));
 const daysBetween = (start: Date, end: Date): number => Math.round((end.getTime() - start.getTime()) / MS_IN_A_DAY);
+// Count in calendar days, as a day lasts 23 or 25 hours when the clocks change
+const addDays = (date: Date, days: number): Date => new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
 
 // Get holidays for a year, handling multi-day holidays and timezone differences
 export function getHolidaysForYear(countryCode: string, year: number, stateCode?: string, language?: string): { date: Date; name: string }[] {
@@ -105,7 +107,7 @@ function findGaps(allDaysOff: Set<string>, year: number, weekendDays: number[], 
         } else if (gapStart) {
             const gapLength = daysBetween(gapStart, d);
             if (gapLength > 0 && gapLength <= MAX_GAP_LENGTH) {
-                gaps.push({ start: gapStart, end: new Date(d.getTime() - MS_IN_A_DAY), gapLength });
+                gaps.push({ start: gapStart, end: addDays(d, -1), gapLength });
             }
             gapStart = null;
         }
@@ -113,7 +115,7 @@ function findGaps(allDaysOff: Set<string>, year: number, weekendDays: number[], 
     
     // Handle gap that extends to the end of the year
     if (gapStart) {
-        const gapLength = daysBetween(gapStart, new Date(endDate.getTime() + MS_IN_A_DAY));
+        const gapLength = daysBetween(gapStart, addDays(endDate, 1));
         if (gapLength > 0 && gapLength <= MAX_GAP_LENGTH) {
             gaps.push({ start: gapStart, end: endDate, gapLength });
         }
@@ -141,19 +143,17 @@ function rankGapsByEfficiency(gaps: any[], allDaysOff: Set<string>, weekendDays:
 function calculateChain(date: Date, gapLength: number, allDaysOff: Set<string>, direction: 'backward' | 'forward', weekendDays: number[]) {
     const increment = direction === 'backward' ? -1 : 1;
     let chainLength = gapLength;
-    let currentDate = new Date(date);
+    let nextDate = addDays(date, increment);
     
-    while (allDaysOff.has(dateKey(new Date(currentDate.getTime() + MS_IN_A_DAY * increment))) || 
-           isWeekend(new Date(currentDate.getTime() + MS_IN_A_DAY * increment), weekendDays)) {
+    while (allDaysOff.has(dateKey(nextDate)) || isWeekend(nextDate, weekendDays)) {
         chainLength++;
-        currentDate.setDate(currentDate.getDate() + increment);
+        nextDate = addDays(nextDate, increment);
     }
 
     return { 
         chainLength, 
         usedDaysOff: Array.from({ length: gapLength }, (_, i) => {
-            const d = new Date(date);
-            d.setDate(d.getDate() + i * increment);
+            const d = addDays(date, i * increment);
             return !allDaysOff.has(dateKey(d)) && !isWeekend(d, weekendDays);
         }).filter(Boolean).length
     };
@@ -171,9 +171,7 @@ function selectDaysOff(rankedGaps: any[], daysOff: number, allDaysOff: Set<strin
         const startDate = gap.fillFrom === 'start' ? gap.start : gap.end;
 
         for (let i = 0; i < gap.gapLength && remainingDays > 0; i++) {
-            const day = new Date(startDate);
-            day.setDate(day.getDate() + (i * increment));
-            
+            const day = addDays(startDate, i * increment);
             if (!allDaysOff.has(dateKey(day)) && !isWeekend(day, weekendDays)) {
                 selectedDays.push(day);
                 remainingDays--;

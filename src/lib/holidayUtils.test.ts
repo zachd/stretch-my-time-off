@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { getHolidaysForYear, optimizeDaysOff, calculateConsecutiveDaysOff } from './holidayUtils';
 
 // Test constants
@@ -1242,5 +1242,28 @@ describe('holidayUtils', () => {
 
             expect(Array.isArray(periods)).toBe(true);
         });
+    });
+});
+
+describe('when the clocks change', () => {
+    beforeEach(() => vi.stubEnv('TZ', 'America/New_York'));
+    afterEach(() => vi.unstubAllEnvs());
+
+    it.each([
+        { change: 'forward', month: 2, day: 10, hours: 23, weekendDays: [1] },
+        { change: 'forward', month: 2, day: 10, hours: 23, weekendDays: CUSTOM_WEEKENDS },
+        { change: 'back', month: 10, day: 3, hours: 25, weekendDays: [1] },
+        { change: 'back', month: 10, day: 3, hours: 25, weekendDays: CUSTOM_WEEKENDS }
+    ])('should book the day they go $change, with weekends on $weekendDays', ({ month, day, hours, weekendDays }) => {
+        const startDate = new Date(TEST_YEAR, month, day);
+        const holidays = [1, 2, 3].map(i => ({ date: new Date(TEST_YEAR, month, day + i) }));
+        // Make sure the time zone applies, as the bug never shows in UTC
+        expect(holidays[0].date.getTime() - startDate.getTime()).toBe(hours * 60 * 60 * 1000);
+
+        const daysOff = optimizeDaysOff(holidays, TEST_YEAR, 1, weekendDays, startDate);
+        expect(daysOff).toEqual([startDate]);
+
+        const periods = calculateConsecutiveDaysOff(holidays, daysOff, TEST_YEAR, weekendDays, startDate);
+        expect(periods[0]).toMatchObject({ startDate, totalDays: 4, usedDaysOff: 1 });
     });
 });
