@@ -8,6 +8,12 @@ const dateKey = (date: Date): string => `${date.getFullYear()}-${date.getMonth()
 const isWeekend = (date: Date, weekendDays: number[]): boolean => weekendDays.includes(date.getDay());
 const isHoliday = (date: Date, holidays: { date: Date }[]): boolean => holidays.some(h => dateKey(h.date) === dateKey(date));
 const daysBetween = (start: Date, end: Date): number => Math.round((end.getTime() - start.getTime()) / MS_IN_A_DAY);
+// A calendar day may be 23 or 25 hours across daylight saving transitions.
+const shiftCalendarDay = (date: Date, increment: number): Date => {
+    const shifted = new Date(date);
+    shifted.setDate(shifted.getDate() + increment);
+    return shifted;
+};
 
 // Get holidays for a year, handling multi-day holidays and timezone differences
 export function getHolidaysForYear(countryCode: string, year: number, stateCode?: string, language?: string): { date: Date; name: string }[] {
@@ -105,7 +111,7 @@ function findGaps(allDaysOff: Set<string>, year: number, weekendDays: number[], 
         } else if (gapStart) {
             const gapLength = daysBetween(gapStart, d);
             if (gapLength > 0 && gapLength <= MAX_GAP_LENGTH) {
-                gaps.push({ start: gapStart, end: new Date(d.getTime() - MS_IN_A_DAY), gapLength });
+                gaps.push({ start: gapStart, end: shiftCalendarDay(d, -1), gapLength });
             }
             gapStart = null;
         }
@@ -113,7 +119,7 @@ function findGaps(allDaysOff: Set<string>, year: number, weekendDays: number[], 
     
     // Handle gap that extends to the end of the year
     if (gapStart) {
-        const gapLength = daysBetween(gapStart, new Date(endDate.getTime() + MS_IN_A_DAY));
+        const gapLength = daysBetween(gapStart, shiftCalendarDay(endDate, 1));
         if (gapLength > 0 && gapLength <= MAX_GAP_LENGTH) {
             gaps.push({ start: gapStart, end: endDate, gapLength });
         }
@@ -141,12 +147,11 @@ function rankGapsByEfficiency(gaps: any[], allDaysOff: Set<string>, weekendDays:
 function calculateChain(date: Date, gapLength: number, allDaysOff: Set<string>, direction: 'backward' | 'forward', weekendDays: number[]) {
     const increment = direction === 'backward' ? -1 : 1;
     let chainLength = gapLength;
-    let currentDate = new Date(date);
+    let nextDate = shiftCalendarDay(date, increment);
     
-    while (allDaysOff.has(dateKey(new Date(currentDate.getTime() + MS_IN_A_DAY * increment))) || 
-           isWeekend(new Date(currentDate.getTime() + MS_IN_A_DAY * increment), weekendDays)) {
+    while (allDaysOff.has(dateKey(nextDate)) || isWeekend(nextDate, weekendDays)) {
         chainLength++;
-        currentDate.setDate(currentDate.getDate() + increment);
+        nextDate = shiftCalendarDay(nextDate, increment);
     }
 
     return { 
